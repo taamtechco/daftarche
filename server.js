@@ -237,7 +237,51 @@ function contactJson(row) {
   };
 }
 
+const TASK_STATUSES = ['todo', 'in_progress', 'waiting', 'done'];
+const PROJECT_STATUSES = ['planned', 'active', 'on_hold', 'done'];
+const TASK_STATUS_LABELS = { todo: 'برای انجام', in_progress: 'در حال انجام', waiting: 'در انتظار', done: 'انجام‌شده' };
+const PROJECT_STATUS_LABELS = { planned: 'برنامه‌ریزی‌شده', active: 'فعال', on_hold: 'متوقف‌شده', done: 'تمام‌شده' };
+const COLORS = ['#167a63', '#2563eb', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#65a30d', '#db2777'];
+
+function parseTagList(raw) {
+  let parsed = raw;
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = [];
+    }
+  }
+  return Array.isArray(parsed) ? parsed.filter((tag) => typeof tag === 'string') : [];
+}
+
+function statusOf(row) {
+  if (TASK_STATUSES.includes(row.status)) return row.status;
+  return row.completed ? 'done' : 'todo';
+}
+
+function defaultStatusSms(row, statusKey) {
+  const name = row.contact_name ? `${row.contact_name} عزیز، ` : '';
+  const project = row.project_name ? ` (پروژه ${row.project_name})` : '';
+  return `سلام ${name}وضعیت «${row.title}»${project} به «${TASK_STATUS_LABELS[statusKey] || statusKey}» تغییر کرد.`;
+}
+
+function renderStatusSms(template, row, statusKey) {
+  const source = singleLine(template) ? template : defaultStatusSms(row, statusKey);
+  const vars = {
+    '{name}': row.contact_name || '',
+    '{task}': row.title || '',
+    '{project}': row.project_name || '',
+    '{status}': TASK_STATUS_LABELS[statusKey] || statusKey,
+  };
+  let text = String(source);
+  for (const [key, value] of Object.entries(vars)) text = text.split(key).join(value);
+  return multiLine(text).slice(0, 1000);
+}
+
 function taskJson(row) {
+  const status = statusOf(row);
+  const tags = parseTagList(row.tags);
   return {
     id: Number(row.id),
     title: row.title,
@@ -246,11 +290,141 @@ function taskJson(row) {
     contact_name: row.contact_name || null,
     contact_phone: row.contact_phone || null,
     assignee: row.assignee || '',
-    completed: Boolean(row.completed),
+    completed: status === 'done',
     completed_at: row.completed_at || null,
+    status,
+    project_id: row.project_id === null || row.project_id === undefined ? null : Number(row.project_id),
+    project_name: row.project_name || null,
+    category_id: row.category_id === null || row.category_id === undefined ? null : Number(row.category_id),
+    category_name: row.category_name || null,
+    category_color: row.category_color || null,
+    tags,
+    notify_on_status_change: Boolean(row.notify_on_status_change),
+    status_sms_template: row.status_sms_template || '',
+    status_sms_default: defaultStatusSms(row, status),
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
+}
+
+function categoryJson(row) {
+  return {
+    id: Number(row.id),
+    kind: row.kind,
+    name: row.name,
+    color: row.color || COLORS[0],
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+function projectJson(row) {
+  return {
+    id: Number(row.id),
+    name: row.name,
+    description: row.description || '',
+    status: PROJECT_STATUSES.includes(row.status) ? row.status : 'planned',
+    category_id: row.category_id === null || row.category_id === undefined ? null : Number(row.category_id),
+    category_name: row.category_name || null,
+    category_color: row.category_color || null,
+    tags: parseTagList(row.tags),
+    due_date: row.due_date || null,
+    contact_id: row.contact_id === null || row.contact_id === undefined ? null : Number(row.contact_id),
+    contact_name: row.contact_name || null,
+    contact_phone: row.contact_phone || null,
+    task_total: Number(row.task_total || 0),
+    task_done: Number(row.task_done || 0),
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+function reminderJson(row) {
+  return {
+    id: Number(row.id),
+    title: row.title,
+    note: row.note || '',
+    remind_at: row.remind_at,
+    only_me: Boolean(row.only_me),
+    done: Boolean(row.done),
+    created_by: Number(row.created_by),
+    created_by_name: row.created_by_name || '',
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+function smsJson(row) {
+  return {
+    id: Number(row.id),
+    kind: row.kind || 'manual',
+    phone: row.phone,
+    body: row.body,
+    scheduled_at: row.scheduled_at,
+    status: row.status,
+    provider_id: row.provider_id || '',
+    error: row.error || '',
+    sent_at: row.sent_at || null,
+    contact_id: row.contact_id === null || row.contact_id === undefined ? null : Number(row.contact_id),
+    contact_name: row.contact_name || null,
+    task_id: row.task_id === null || row.task_id === undefined ? null : Number(row.task_id),
+    task_title: row.task_title || null,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+function isValidIsoDateTime(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value));
+}
+
+function smsConfig() {
+  const provider = singleLine(process.env.SMS_PROVIDER || '').toLowerCase();
+  if (singleLine(process.env.SMS_WEBHOOK_URL || '')) {
+    return { configured: true, provider: 'webhook' };
+  }
+  if (provider === 'kavenegar' && singleLine(process.env.KAVENEGAR_API_KEY || '')) {
+    return { configured: true, provider: 'kavenegar' };
+  }
+  return { configured: false, provider: provider || 'none' };
+}
+
+async function sendSmsViaProvider({ phone, body }) {
+  const cfg = smsConfig();
+  if (!cfg.configured) return { ok: false, error: 'سرویس پیامک در سرور تنظیم نشده است.' };
+  try {
+    if (cfg.provider === 'kavenegar') {
+      const form = new URLSearchParams();
+      form.set('receptor', phone);
+      form.set('message', body);
+      if (singleLine(process.env.KAVENEGAR_SENDER || '')) form.set('sender', singleLine(process.env.KAVENEGAR_SENDER));
+      const res = await fetch(`https://api.kavenegar.com/v1/${encodeURIComponent(process.env.KAVENEGAR_API_KEY.trim())}/sms/send.json`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: form,
+        signal: AbortSignal.timeout(15000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || Number(data?.return?.status) !== 200) {
+        return { ok: false, error: singleLine(data?.return?.message || `خطای سرویس پیامک (${res.status})`) };
+      }
+      const entry = Array.isArray(data.entries) ? data.entries[0] : null;
+      return { ok: true, providerId: String(entry?.messageid ?? '') };
+    }
+    const headers = { 'Content-Type': 'application/json' };
+    if (singleLine(process.env.SMS_WEBHOOK_TOKEN || '')) headers.Authorization = `Bearer ${process.env.SMS_WEBHOOK_TOKEN.trim()}`;
+    const res = await fetch(process.env.SMS_WEBHOOK_URL.trim(), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ to: phone, message: body }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: singleLine(data?.error || data?.message || `خطای سرویس پیامک (${res.status})`) };
+    return { ok: true, providerId: String(data?.id ?? data?.message_id ?? '') };
+  } catch (error) {
+    return { ok: false, error: singleLine(error?.message || 'ارسال پیامک ناموفق بود.') };
+  }
 }
 
 function teamJson(row) {
@@ -684,6 +858,11 @@ function makeApp(db) {
         }
       }
     }
+    if (!partial || has('status')) {
+      const status = has('status') ? singleLine(body.status) : 'todo';
+      if (!TASK_STATUSES.includes(status)) errors.status = 'وضعیت کار باید todo، in_progress، waiting یا done باشد.';
+      else out.status = status;
+    }
     if (partial && has('completed')) {
       if (typeof body.completed !== 'boolean') {
         errors.completed = 'وضعیت انجام باید true یا false باشد.';
@@ -691,45 +870,383 @@ function makeApp(db) {
         out.completed = body.completed ? 1 : 0;
       }
     }
+    if (!partial || has('project_id')) {
+      const raw = body.project_id;
+      if (raw === undefined || raw === null || raw === '') out.project_id = null;
+      else {
+        const numeric = Number(raw);
+        const project = Number.isInteger(numeric) && numeric > 0 ? await findProjectRow(space, numeric) : null;
+        if (!project) errors.project_id = 'پروژه انتخاب‌شده در این فضا پیدا نشد.';
+        else out.project_id = numeric;
+      }
+    }
+    if (!partial || has('category_id')) {
+      const raw = body.category_id;
+      if (raw === undefined || raw === null || raw === '') out.category_id = null;
+      else {
+        const numeric = Number(raw);
+        const category = Number.isInteger(numeric) && numeric > 0 ? await findCategoryRow(space, numeric) : null;
+        if (!category || category.kind !== 'task') errors.category_id = 'دسته‌بندی کار در این فضا پیدا نشد.';
+        else out.category_id = numeric;
+      }
+    }
+    if (!partial || has('tags')) out.tags = JSON.stringify(parseTags(body.tags, errors));
+    if (!partial || has('notify_on_status_change')) {
+      if (has('notify_on_status_change') && typeof body.notify_on_status_change !== 'boolean') {
+        errors.notify_on_status_change = 'notify_on_status_change باید true یا false باشد.';
+      } else {
+        out.notify_on_status_change = body.notify_on_status_change ? 1 : 0;
+      }
+    }
+    if (!partial || has('status_sms_template')) {
+      out.status_sms_template = textField(body.status_sms_template, 'status_sms_template', 'متن پیامک وضعیت', { max: 1000, multiline: true }, errors);
+    }
     if (Object.keys(errors).length) throw new ApiError(400, 'لطفاً خطاهای فرم را برطرف کنید.', errors);
     return out;
   }
 
+  const TASK_SELECT = `SELECT t.*, c.name AS contact_name, c.phone AS contact_phone,
+            p.name AS project_name, k.name AS category_name, k.color AS category_color
+       FROM tasks t
+       LEFT JOIN contacts c ON c.id = t.contact_id
+       LEFT JOIN projects p ON p.id = t.project_id
+       LEFT JOIN categories k ON k.id = t.category_id`;
+
   async function findTaskRow(space, id) {
     const filter = spaceFilter(space, 't');
-    return one(
-      `SELECT t.*, c.name AS contact_name, c.phone AS contact_phone
-         FROM tasks t LEFT JOIN contacts c ON c.id = t.contact_id
-        WHERE t.id = ? AND ${filter.sql}`,
-      [id, ...filter.args],
-    );
+    return one(`${TASK_SELECT} WHERE t.id = ? AND ${filter.sql}`, [id, ...filter.args]);
   }
 
   function parseStatus(raw) {
     if (raw === undefined || raw === null || raw === '' || raw === 'all') return 'all';
-    if (raw === 'open' || raw === 'done') return raw;
-    throw new ApiError(400, 'وضعیت باید open، done یا all باشد.');
+    if (raw === 'open' || raw === 'done' || TASK_STATUSES.includes(raw)) return raw;
+    throw new ApiError(400, 'وضعیت باید all، open، done یا یکی از وضعیت‌های کار باشد.');
   }
 
-  async function listTasks(space, { status = 'all', q = '' } = {}) {
+  async function listTasks(space, { status = 'all', q = '', projectId = '', categoryId = '', tag = '' } = {}) {
     const filter = spaceFilter(space, 't');
-    const rows = await all(
-      `SELECT t.*, c.name AS contact_name, c.phone AS contact_phone
-         FROM tasks t LEFT JOIN contacts c ON c.id = t.contact_id
-        WHERE ${filter.sql}`,
-      filter.args,
-    );
+    const rows = await all(`${TASK_SELECT} WHERE ${filter.sql}`, filter.args);
     let tasks = rows.map(taskJson).sort(taskSort);
-    if (status === 'open') tasks = tasks.filter((task) => !task.completed);
-    else if (status === 'done') tasks = tasks.filter((task) => task.completed);
+    if (status === 'open') tasks = tasks.filter((task) => task.status !== 'done');
+    else if (status === 'done') tasks = tasks.filter((task) => task.status === 'done');
+    else if (TASK_STATUSES.includes(status)) tasks = tasks.filter((task) => task.status === status);
+    if (projectId !== '' && projectId !== undefined && projectId !== null) {
+      tasks = tasks.filter((task) => String(task.project_id) === String(projectId));
+    }
+    if (categoryId !== '' && categoryId !== undefined && categoryId !== null) {
+      tasks = tasks.filter((task) => String(task.category_id) === String(categoryId));
+    }
+    const wantedTag = singleLine(tag).toLocaleLowerCase('fa');
+    if (wantedTag) tasks = tasks.filter((task) => task.tags.some((value) => value.toLocaleLowerCase('fa') === wantedTag));
     const query = typeof q === 'string' ? q.trim() : '';
     if (query) {
       const needle = normSearch(query);
       tasks = tasks.filter((task) =>
-        normSearch([task.title, task.assignee, task.contact_name || '', task.contact_phone || ''].join(' ')).includes(needle),
+        normSearch(
+          [
+            task.title,
+            task.assignee,
+            task.contact_name || '',
+            task.contact_phone || '',
+            task.project_name || '',
+            task.category_name || '',
+            task.tags.join(' '),
+          ].join(' '),
+        ).includes(needle),
       );
     }
     return tasks;
+  }
+
+  /* ------------------------- categories logic ---------------------------- */
+
+  async function findCategoryRow(space, id) {
+    const filter = spaceFilter(space, 'k');
+    return one(`SELECT k.* FROM categories k WHERE k.id = ? AND ${filter.sql}`, [id, ...filter.args]);
+  }
+
+  async function parseCategoryInput(body, space, { partial = false, fixedKind = null, existing = null } = {}) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new ApiError(400, 'بدنه درخواست باید یک شیء JSON باشد.');
+    }
+    const errors = {};
+    const out = {};
+    const has = (key) => Object.prototype.hasOwnProperty.call(body, key);
+    if (!partial || has('kind')) {
+      const kind = has('kind') ? singleLine(body.kind) : fixedKind;
+      if (!['task', 'project'].includes(kind)) errors.kind = 'نوع دسته‌بندی باید task یا project باشد.';
+      else out.kind = kind;
+    } else if (existing) {
+      out.kind = existing.kind;
+    }
+    if (!partial || has('name')) out.name = textField(body.name, 'name', 'نام دسته‌بندی', { max: 80, required: true }, errors);
+    if (!partial || has('color')) {
+      const color = singleLine(body.color || COLORS[0]);
+      if (!/^#[0-9a-fA-F]{6}$/.test(color)) errors.color = 'رنگ باید کد شش‌رقمی مثل #167a63 باشد.';
+      else out.color = color;
+    }
+    if (Object.keys(errors).length) throw new ApiError(400, 'لطفاً خطاهای فرم را برطرف کنید.', errors);
+    return out;
+  }
+
+  async function listCategories(space, { kind = '', q = '' } = {}) {
+    const filter = spaceFilter(space, 'k');
+    let rows = await all(`SELECT k.* FROM categories k WHERE ${filter.sql} ORDER BY k.name ASC, k.id ASC`, filter.args);
+    if (kind) rows = rows.filter((row) => row.kind === kind);
+    const query = singleLine(q);
+    if (query) {
+      const needle = normSearch(query);
+      rows = rows.filter((row) => normSearch(row.name).includes(needle));
+    }
+    return rows.map(categoryJson);
+  }
+
+  /* --------------------------- projects logic ---------------------------- */
+
+  const PROJECT_SELECT = `SELECT p.*, k.name AS category_name, k.color AS category_color,
+            c.name AS contact_name, c.phone AS contact_phone,
+            (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id) AS task_total,
+            (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status = 'done') AS task_done
+       FROM projects p
+       LEFT JOIN categories k ON k.id = p.category_id
+       LEFT JOIN contacts c ON c.id = p.contact_id`;
+
+  async function findProjectRow(space, id) {
+    const filter = spaceFilter(space, 'p');
+    return one(`${PROJECT_SELECT} WHERE p.id = ? AND ${filter.sql}`, [id, ...filter.args]);
+  }
+
+  async function parseProjectInput(body, space, { partial = false } = {}) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new ApiError(400, 'بدنه درخواست باید یک شیء JSON باشد.');
+    }
+    const errors = {};
+    const out = {};
+    const has = (key) => Object.prototype.hasOwnProperty.call(body, key);
+    if (!partial || has('name')) out.name = textField(body.name, 'name', 'نام پروژه', { max: 120, required: true }, errors);
+    if (!partial || has('description')) out.description = textField(body.description, 'description', 'توضیحات', { max: 2000, multiline: true }, errors);
+    if (!partial || has('status')) {
+      const status = has('status') ? singleLine(body.status) : 'planned';
+      if (!PROJECT_STATUSES.includes(status)) errors.status = 'وضعیت پروژه باید planned، active، on_hold یا done باشد.';
+      else out.status = status;
+    }
+    if (!partial || has('due_date')) {
+      const rawDue = body.due_date;
+      if (rawDue === undefined || rawDue === null || rawDue === '') out.due_date = null;
+      else if (typeof rawDue !== 'string' || !isValidIsoDate(rawDue.trim())) errors.due_date = 'تاریخ سررسید باید به شکل YYYY-MM-DD و یک تاریخ واقعی باشد.';
+      else out.due_date = rawDue.trim();
+    }
+    if (!partial || has('tags')) out.tags = JSON.stringify(parseTags(body.tags, errors));
+    if (!partial || has('category_id')) {
+      const raw = body.category_id;
+      if (raw === undefined || raw === null || raw === '') out.category_id = null;
+      else {
+        const numeric = Number(raw);
+        const category = Number.isInteger(numeric) && numeric > 0 ? await findCategoryRow(space, numeric) : null;
+        if (!category || category.kind !== 'project') errors.category_id = 'دسته‌بندی پروژه در این فضا پیدا نشد.';
+        else out.category_id = numeric;
+      }
+    }
+    if (!partial || has('contact_id')) {
+      const raw = body.contact_id;
+      if (raw === undefined || raw === null || raw === '') out.contact_id = null;
+      else {
+        const numeric = Number(raw);
+        const contact = Number.isInteger(numeric) && numeric > 0 ? await findContactRow(space, numeric) : null;
+        if (!contact) errors.contact_id = 'مخاطب انتخاب‌شده در این فضا پیدا نشد.';
+        else out.contact_id = numeric;
+      }
+    }
+    if (Object.keys(errors).length) throw new ApiError(400, 'لطفاً خطاهای فرم را برطرف کنید.', errors);
+    return out;
+  }
+
+  async function listProjects(space, { status = 'all', q = '', categoryId = '', tag = '' } = {}) {
+    const filter = spaceFilter(space, 'p');
+    const rows = await all(`${PROJECT_SELECT} WHERE ${filter.sql}`, filter.args);
+    let projects = rows.map(projectJson);
+    if (status === 'open') projects = projects.filter((item) => item.status !== 'done' && item.status !== 'archived');
+    else if (status === 'archived' || status === 'done') projects = projects.filter((item) => item.status === 'done');
+    else if (PROJECT_STATUSES.includes(status)) projects = projects.filter((item) => item.status === status);
+    if (categoryId !== '' && categoryId !== undefined && categoryId !== null) {
+      projects = projects.filter((item) => String(item.category_id) === String(categoryId));
+    }
+    const wantedTag = singleLine(tag).toLocaleLowerCase('fa');
+    if (wantedTag) projects = projects.filter((item) => item.tags.some((value) => value.toLocaleLowerCase('fa') === wantedTag));
+    const query = singleLine(q);
+    if (query) {
+      const needle = normSearch(query);
+      projects = projects.filter((item) =>
+        normSearch([item.name, item.description, item.category_name || '', item.tags.join(' '), item.contact_name || ''].join(' ')).includes(needle),
+      );
+    }
+    projects.sort((a, b) => {
+      if ((a.status === 'done') !== (b.status === 'done')) return a.status === 'done' ? 1 : -1;
+      return String(b.updated_at || '').localeCompare(String(a.updated_at || '')) || b.id - a.id;
+    });
+    return projects;
+  }
+
+  /* --------------------------- reminders logic --------------------------- */
+
+  async function findReminderRow(space, id) {
+    const filter = spaceFilter(space, 'r');
+    return one(
+      `SELECT r.*, u.name AS created_by_name FROM reminders r JOIN users u ON u.id = r.created_by
+        WHERE r.id = ? AND ${filter.sql}`,
+      [id, ...filter.args],
+    );
+  }
+
+  async function parseReminderInput(body, space, { partial = false } = {}) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new ApiError(400, 'بدنه درخواست باید یک شیء JSON باشد.');
+    }
+    const errors = {};
+    const out = {};
+    const has = (key) => Object.prototype.hasOwnProperty.call(body, key);
+    if (!partial || has('title')) out.title = textField(body.title, 'title', 'عنوان یادآور', { max: 160, required: true }, errors);
+    if (!partial || has('note')) out.note = textField(body.note, 'note', 'توضیح', { max: 1000, multiline: true }, errors);
+    if (!partial || has('remind_at')) {
+      if (!isValidIsoDateTime(body.remind_at)) errors.remind_at = 'زمان یادآور باید به شکل ISO و یک زمان واقعی باشد.';
+      else out.remind_at = new Date(body.remind_at).toISOString();
+    }
+    if (!partial || has('only_me')) {
+      if (has('only_me') && typeof body.only_me !== 'boolean') errors.only_me = 'only_me باید true یا false باشد.';
+      else out.only_me = has('only_me') ? (body.only_me ? 1 : 0) : space.type === 'personal' ? 1 : 0;
+    }
+    if (partial && has('done')) {
+      if (typeof body.done !== 'boolean') errors.done = 'done باید true یا false باشد.';
+      else out.done = body.done ? 1 : 0;
+    }
+    if (Object.keys(errors).length) throw new ApiError(400, 'لطفاً خطاهای فرم را برطرف کنید.', errors);
+    return out;
+  }
+
+  async function listReminders(space, { status = 'all' } = {}) {
+    const filter = spaceFilter(space, 'r');
+    const rows = await all(
+      `SELECT r.*, u.name AS created_by_name FROM reminders r JOIN users u ON u.id = r.created_by
+        WHERE ${filter.sql} ORDER BY r.remind_at ASC, r.id ASC`,
+      filter.args,
+    );
+    let reminders = rows.map(reminderJson);
+    if (status === 'open') reminders = reminders.filter((item) => !item.done);
+    else if (status === 'done') reminders = reminders.filter((item) => item.done);
+    return reminders;
+  }
+
+  /* ----------------------------- SMS logic ------------------------------- */
+
+  const SMS_SELECT = `SELECT s.*, c.name AS contact_name, t.title AS task_title
+       FROM sms_messages s
+       LEFT JOIN contacts c ON c.id = s.contact_id
+       LEFT JOIN tasks t ON t.id = s.task_id`;
+
+  async function findSmsRow(space, id) {
+    const filter = spaceFilter(space, 's');
+    return one(`${SMS_SELECT} WHERE s.id = ? AND ${filter.sql}`, [id, ...filter.args]);
+  }
+
+  function parseSmsPhone(raw, errors) {
+    const phone = toLatinDigits(textField(raw, 'phone', 'شماره تلفن', { max: 40, required: true }, errors));
+    if (phone && !errors.phone) {
+      const digits = phone.replace(/\D/g, '');
+      if (!/^[0-9+\-().\s]+$/.test(phone) || digits.length < 10) errors.phone = 'شماره تلفن برای پیامک معتبر نیست.';
+    }
+    return phone;
+  }
+
+  async function parseSmsInput(body, space, { partial = false, existing = null } = {}) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new ApiError(400, 'بدنه درخواست باید یک شیء JSON باشد.');
+    }
+    const errors = {};
+    const out = {};
+    const has = (key) => Object.prototype.hasOwnProperty.call(body, key);
+    if (!partial || has('contact_id')) {
+      const raw = body.contact_id;
+      if (raw === undefined || raw === null || raw === '') out.contact_id = null;
+      else {
+        const numeric = Number(raw);
+        const contact = Number.isInteger(numeric) && numeric > 0 ? await findContactRow(space, numeric) : null;
+        if (!contact) errors.contact_id = 'مخاطب انتخاب‌شده در این فضا پیدا نشد.';
+        else {
+          out.contact_id = numeric;
+          if (!has('phone') || !singleLine(body.phone)) out.phone = contact.phone || '';
+        }
+      }
+    }
+    if (has('phone') && singleLine(body.phone)) out.phone = parseSmsPhone(body.phone, errors);
+    else if (!partial && !out.phone) out.phone = '';
+    if (!partial && !errors.phone && !singleLine(out.phone)) errors.phone = 'شماره تلفن گیرنده را وارد کنید یا مخاطب دارای شماره انتخاب کنید.';
+    if (!partial || has('body')) out.body = textField(body.body, 'body', 'متن پیامک', { max: 1000, multiline: true, required: true }, errors);
+    if (!partial || has('scheduled_at')) {
+      if (!has('scheduled_at') || body.scheduled_at === null || body.scheduled_at === '') out.scheduled_at = nowIso();
+      else if (!isValidIsoDateTime(body.scheduled_at)) errors.scheduled_at = 'زمان ارسال باید به شکل ISO و یک زمان واقعی باشد.';
+      else out.scheduled_at = new Date(body.scheduled_at).toISOString();
+    }
+    if (Object.keys(errors).length) throw new ApiError(400, 'لطفاً خطاهای فرم را برطرف کنید.', errors);
+    return out;
+  }
+
+  async function listSms(space, { status = 'all', contactId = '' } = {}) {
+    const filter = spaceFilter(space, 's');
+    const rows = await all(`${SMS_SELECT} WHERE ${filter.sql} ORDER BY s.scheduled_at DESC, s.id DESC`, filter.args);
+    let messages = rows.map(smsJson);
+    if (status && status !== 'all') messages = messages.filter((item) => item.status === status);
+    if (contactId !== '' && contactId !== undefined && contactId !== null) {
+      messages = messages.filter((item) => String(item.contact_id) === String(contactId));
+    }
+    return messages;
+  }
+
+  async function queueSms({ space, userId, contactId = null, taskId = null, kind = 'manual', phone, body, scheduledAt }) {
+    const now = nowIso();
+    const result = await run(
+      `INSERT INTO sms_messages (owner_user_id, team_id, contact_id, task_id, kind, phone, body, scheduled_at, status, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?)`,
+      [space.ownerUserId, space.teamId, contactId, taskId, kind, phone, body, scheduledAt || now, userId, now, now],
+    );
+    if (smsConfig().configured) setImmediate(() => dispatchDueSms().catch((error) => console.error('[daftarche] sms dispatch:', error)));
+    return result.lastId;
+  }
+
+  let smsBusy = false;
+  async function dispatchDueSms(limit = 20) {
+    const cfg = smsConfig();
+    if (!cfg.configured || smsBusy) return { sent: 0, failed: 0, configured: cfg.configured };
+    smsBusy = true;
+    let sent = 0;
+    let failed = 0;
+    try {
+      const rows = await all(
+        "SELECT * FROM sms_messages WHERE status = 'scheduled' AND scheduled_at <= ? ORDER BY scheduled_at ASC, id ASC LIMIT ?",
+        [nowIso(), limit],
+      );
+      for (const row of rows) {
+        const result = await sendSmsViaProvider({ phone: row.phone, body: row.body });
+        if (result.ok) {
+          sent += 1;
+          await run("UPDATE sms_messages SET status = 'sent', sent_at = ?, provider_id = ?, error = '', updated_at = ? WHERE id = ?", [
+            nowIso(),
+            result.providerId || '',
+            nowIso(),
+            row.id,
+          ]);
+        } else {
+          failed += 1;
+          await run("UPDATE sms_messages SET status = 'failed', error = ?, updated_at = ? WHERE id = ? AND status = 'scheduled'", [
+            singleLine(result.error || 'ارسال ناموفق بود.').slice(0, 300),
+            nowIso(),
+            row.id,
+          ]);
+        }
+      }
+    } finally {
+      smsBusy = false;
+    }
+    return { sent, failed, configured: true };
   }
 
   /* ============================== WEB AUTH =============================== */
@@ -1075,8 +1592,10 @@ function makeApp(db) {
     const id = idParam(req.params.id);
     const existing = await findContactRow(space, id);
     if (!existing) throw new ApiError(404, 'مخاطب پیدا نشد.');
-    // Unlink tasks first, so this works even when a database has foreign keys disabled.
+    // Unlink records first, so this works even when a database has foreign keys disabled.
     await run('UPDATE tasks SET contact_id = NULL, updated_at = ? WHERE contact_id = ?', [nowIso(), id]);
+    await run('UPDATE projects SET contact_id = NULL, updated_at = ? WHERE contact_id = ?', [nowIso(), id]);
+    await run('UPDATE sms_messages SET contact_id = NULL, updated_at = ? WHERE contact_id = ?', [nowIso(), id]);
     await run('DELETE FROM contacts WHERE id = ?', [id]);
     res.json({ ok: true });
   });
@@ -1086,7 +1605,13 @@ function makeApp(db) {
   const tasksList = ah(async (req, res) => {
     const space = await resolveSpace(req.user, req.query.space);
     const status = parseStatus(req.query.status);
-    const tasks = await listTasks(space, { status, q: req.query.q });
+    const tasks = await listTasks(space, {
+      status,
+      q: req.query.q,
+      projectId: req.query.project_id,
+      categoryId: req.query.category_id,
+      tag: req.query.tag,
+    });
     res.json({ space: space.key, tasks, count: tasks.length });
   });
 
@@ -1094,9 +1619,11 @@ function makeApp(db) {
     const space = await resolveSpace(req.user, req.query.space);
     const values = await parseTaskInput(req.body || {}, space, { partial: false });
     const now = nowIso();
+    const status = values.status || 'todo';
+    const done = status === 'done';
     const result = await run(
-      `INSERT INTO tasks (owner_user_id, team_id, title, due_date, contact_id, assignee, completed, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+      `INSERT INTO tasks (owner_user_id, team_id, title, due_date, contact_id, assignee, completed, completed_at, status, project_id, category_id, tags, notify_on_status_change, status_sms_template, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         space.ownerUserId,
         space.teamId,
@@ -1104,6 +1631,14 @@ function makeApp(db) {
         values.due_date,
         values.contact_id,
         values.assignee,
+        done ? 1 : 0,
+        done ? now : null,
+        status,
+        values.project_id ?? null,
+        values.category_id ?? null,
+        values.tags ?? '[]',
+        values.notify_on_status_change ?? 0,
+        values.status_sms_template ?? '',
         req.user.id,
         now,
         now,
@@ -1126,24 +1661,59 @@ function makeApp(db) {
     const id = idParam(req.params.id);
     const existing = await findTaskRow(space, id);
     if (!existing) throw new ApiError(404, 'کار پیدا نشد.');
-    const values = await parseTaskInput(req.body || {}, space, { partial: true });
+    const body = req.body || {};
+    const has = (key) => Object.prototype.hasOwnProperty.call(body, key);
+    const values = await parseTaskInput(body, space, { partial: true });
+    const existingStatus = statusOf(existing);
+    let newStatus = existingStatus;
+    if (has('status') && values.status) newStatus = values.status;
+    else if (has('completed')) newStatus = values.completed ? 'done' : 'todo';
+    delete values.status;
+    delete values.completed;
+
+    const now = nowIso();
     const sets = [];
     const args = [];
     for (const [key, value] of Object.entries(values)) {
       sets.push(`${key} = ?`);
       args.push(value);
     }
-    if (Object.prototype.hasOwnProperty.call(values, 'completed') && Boolean(existing.completed) !== Boolean(values.completed)) {
+    sets.push('status = ?', 'completed = ?');
+    args.push(newStatus, newStatus === 'done' ? 1 : 0);
+    if (newStatus === 'done' && existingStatus !== 'done') {
       sets.push('completed_at = ?');
-      args.push(values.completed ? nowIso() : null);
+      args.push(now);
+    } else if (newStatus !== 'done' && existingStatus === 'done') {
+      sets.push('completed_at = ?');
+      args.push(null);
     }
-    if (sets.length) {
-      sets.push('updated_at = ?');
-      args.push(nowIso(), id);
-      await run(`UPDATE tasks SET ${sets.join(', ')} WHERE id = ?`, args);
-    }
+    sets.push('updated_at = ?');
+    args.push(now, id);
+    await run(`UPDATE tasks SET ${sets.join(', ')} WHERE id = ?`, args);
+
     const row = await findTaskRow(space, id);
-    res.json({ task: taskJson(row) });
+    let smsQueued = null;
+    if (
+      newStatus !== existingStatus &&
+      Boolean(row.notify_on_status_change) &&
+      row.contact_id &&
+      singleLine(row.contact_phone || '')
+    ) {
+      const text = renderStatusSms(row.status_sms_template || '', row, newStatus);
+      if (text) {
+        smsQueued = await queueSms({
+          space,
+          userId: Number(req.user.id),
+          contactId: Number(row.contact_id),
+          taskId: id,
+          kind: 'task_status',
+          phone: row.contact_phone,
+          body: text,
+          scheduledAt: now,
+        });
+      }
+    }
+    res.json({ task: taskJson(row), sms_queued: smsQueued });
   });
 
   const tasksDelete = ah(async (req, res) => {
@@ -1151,6 +1721,7 @@ function makeApp(db) {
     const id = idParam(req.params.id);
     const existing = await findTaskRow(space, id);
     if (!existing) throw new ApiError(404, 'کار پیدا نشد.');
+    await run('UPDATE sms_messages SET task_id = NULL, updated_at = ? WHERE task_id = ?', [nowIso(), id]);
     await run('DELETE FROM tasks WHERE id = ?', [id]);
     res.json({ ok: true });
   });
@@ -1167,6 +1738,297 @@ function makeApp(db) {
   app.get('/api/tasks/:id', requireAuth, tasksGet);
   app.patch('/api/tasks/:id', requireAuth, tasksUpdate);
   app.delete('/api/tasks/:id', requireAuth, tasksDelete);
+
+  /* ================== CATEGORIES, PROJECTS, REMINDERS, SMS =============== */
+
+  const categoriesList = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const kind = singleLine(req.query.kind || '');
+    if (kind && !['task', 'project'].includes(kind)) throw new ApiError(400, 'نوع دسته‌بندی باید task یا project باشد.');
+    const categories = await listCategories(space, { kind, q: req.query.q });
+    res.json({ space: space.key, categories, count: categories.length });
+  });
+
+  const categoriesCreate = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const body = { ...(req.body || {}) };
+    if (!Object.prototype.hasOwnProperty.call(body, 'kind') && req.query.kind) body.kind = req.query.kind;
+    const values = await parseCategoryInput(body, space, { partial: false });
+    const now = nowIso();
+    const result = await run(
+      'INSERT INTO categories (owner_user_id, team_id, kind, name, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [space.ownerUserId, space.teamId, values.kind, values.name, values.color, now, now],
+    );
+    res.status(201).json({ category: categoryJson(await findCategoryRow(space, result.lastId)) });
+  });
+
+  const categoriesUpdate = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const id = idParam(req.params.id);
+    const existing = await findCategoryRow(space, id);
+    if (!existing) throw new ApiError(404, 'دسته‌بندی پیدا نشد.');
+    const body = { ...(req.body || {}) };
+    if (Object.prototype.hasOwnProperty.call(body, 'kind') && body.kind !== existing.kind) {
+      throw new ApiError(400, 'نوع دسته‌بندی را نمی‌توان تغییر داد.', { kind: 'نوع دسته‌بندی قابل تغییر نیست.' });
+    }
+    delete body.kind;
+    const values = await parseCategoryInput(body, space, { partial: true, existing });
+    delete values.kind;
+    const keys = Object.keys(values);
+    if (keys.length) {
+      await run(`UPDATE categories SET ${keys.map((key) => `${key} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, [
+        ...keys.map((key) => values[key]),
+        nowIso(),
+        id,
+      ]);
+    }
+    res.json({ category: categoryJson(await findCategoryRow(space, id)) });
+  });
+
+  const categoriesDelete = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const id = idParam(req.params.id);
+    const existing = await findCategoryRow(space, id);
+    if (!existing) throw new ApiError(404, 'دسته‌بندی پیدا نشد.');
+    await run('UPDATE tasks SET category_id = NULL, updated_at = ? WHERE category_id = ?', [nowIso(), id]);
+    await run('UPDATE projects SET category_id = NULL, updated_at = ? WHERE category_id = ?', [nowIso(), id]);
+    await run('DELETE FROM categories WHERE id = ?', [id]);
+    res.json({ ok: true });
+  });
+
+  const projectsList = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const status = req.query.status ? String(req.query.status) : 'all';
+    if (!['all', 'open', 'archived', 'done', ...PROJECT_STATUSES].includes(status)) {
+      throw new ApiError(400, 'وضعیت پروژه معتبر نیست.');
+    }
+    const projects = await listProjects(space, {
+      status,
+      q: req.query.q,
+      categoryId: req.query.category_id,
+      tag: req.query.tag,
+    });
+    res.json({ space: space.key, projects, count: projects.length });
+  });
+
+  const projectsCreate = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const values = await parseProjectInput(req.body || {}, space, { partial: false });
+    const now = nowIso();
+    const result = await run(
+      `INSERT INTO projects (owner_user_id, team_id, name, description, status, category_id, tags, due_date, contact_id, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        space.ownerUserId,
+        space.teamId,
+        values.name,
+        values.description,
+        values.status,
+        values.category_id,
+        values.tags,
+        values.due_date,
+        values.contact_id,
+        req.user.id,
+        now,
+        now,
+      ],
+    );
+    res.status(201).json({ project: projectJson(await findProjectRow(space, result.lastId)) });
+  });
+
+  const projectsGet = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const id = idParam(req.params.id);
+    const row = await findProjectRow(space, id);
+    if (!row) throw new ApiError(404, 'پروژه پیدا نشد.');
+    res.json({ project: projectJson(row) });
+  });
+
+  const projectsUpdate = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const id = idParam(req.params.id);
+    const existing = await findProjectRow(space, id);
+    if (!existing) throw new ApiError(404, 'پروژه پیدا نشد.');
+    const values = await parseProjectInput(req.body || {}, space, { partial: true });
+    const keys = Object.keys(values);
+    if (keys.length) {
+      await run(`UPDATE projects SET ${keys.map((key) => `${key} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, [
+        ...keys.map((key) => values[key]),
+        nowIso(),
+        id,
+      ]);
+    }
+    res.json({ project: projectJson(await findProjectRow(space, id)) });
+  });
+
+  const projectsDelete = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const id = idParam(req.params.id);
+    const existing = await findProjectRow(space, id);
+    if (!existing) throw new ApiError(404, 'پروژه پیدا نشد.');
+    await run('UPDATE tasks SET project_id = NULL, updated_at = ? WHERE project_id = ?', [nowIso(), id]);
+    await run('DELETE FROM projects WHERE id = ?', [id]);
+    res.json({ ok: true });
+  });
+
+  const remindersList = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const status = ['all', 'open', 'done'].includes(req.query.status) ? req.query.status : 'all';
+    const reminders = await listReminders(space, { status });
+    res.json({ space: space.key, reminders, count: reminders.length });
+  });
+
+  const remindersCreate = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const values = await parseReminderInput(req.body || {}, space, { partial: false });
+    const now = nowIso();
+    const result = await run(
+      `INSERT INTO reminders (owner_user_id, team_id, title, note, remind_at, only_me, done, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+      [space.ownerUserId, space.teamId, values.title, values.note, values.remind_at, values.only_me, req.user.id, now, now],
+    );
+    res.status(201).json({ reminder: reminderJson(await findReminderRow(space, result.lastId)) });
+  });
+
+  const remindersUpdate = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const id = idParam(req.params.id);
+    const existing = await findReminderRow(space, id);
+    if (!existing) throw new ApiError(404, 'یادآور پیدا نشد.');
+    const values = await parseReminderInput(req.body || {}, space, { partial: true });
+    const keys = Object.keys(values);
+    if (keys.length) {
+      await run(`UPDATE reminders SET ${keys.map((key) => `${key} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, [
+        ...keys.map((key) => values[key]),
+        nowIso(),
+        id,
+      ]);
+    }
+    res.json({ reminder: reminderJson(await findReminderRow(space, id)) });
+  });
+
+  const remindersDelete = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const id = idParam(req.params.id);
+    const existing = await findReminderRow(space, id);
+    if (!existing) throw new ApiError(404, 'یادآور پیدا نشد.');
+    await run('DELETE FROM reminders WHERE id = ?', [id]);
+    res.json({ ok: true });
+  });
+
+  const smsList = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const messages = await listSms(space, { status: req.query.status || 'all', contactId: req.query.contact_id });
+    res.json({ space: space.key, messages, count: messages.length, sms: smsConfig() });
+  });
+
+  const smsCreate = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const values = await parseSmsInput(req.body || {}, space, { partial: false });
+    const id = await queueSms({
+      space,
+      userId: Number(req.user.id),
+      contactId: values.contact_id,
+      kind: 'manual',
+      phone: values.phone,
+      body: values.body,
+      scheduledAt: values.scheduled_at,
+    });
+    res.status(201).json({ message: smsJson(await findSmsRow(space, id)), sms: smsConfig() });
+  });
+
+  const smsGet = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const id = idParam(req.params.id);
+    const row = await findSmsRow(space, id);
+    if (!row) throw new ApiError(404, 'پیامک پیدا نشد.');
+    res.json({ message: smsJson(row), sms: smsConfig() });
+  });
+
+  const smsUpdate = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const id = idParam(req.params.id);
+    const existing = await findSmsRow(space, id);
+    if (!existing) throw new ApiError(404, 'پیامک پیدا نشد.');
+    if (existing.status !== 'scheduled') throw new ApiError(409, 'فقط پیامک زمان‌بندی‌شده را می‌توان ویرایش کرد.');
+    const values = await parseSmsInput(req.body || {}, space, { partial: true, existing });
+    const keys = Object.keys(values);
+    if (keys.length) {
+      await run(`UPDATE sms_messages SET ${keys.map((key) => `${key} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, [
+        ...keys.map((key) => values[key]),
+        nowIso(),
+        id,
+      ]);
+    }
+    if (smsConfig().configured) setImmediate(() => dispatchDueSms().catch((error) => console.error('[daftarche] sms dispatch:', error)));
+    res.json({ message: smsJson(await findSmsRow(space, id)), sms: smsConfig() });
+  });
+
+  const smsCancel = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const id = idParam(req.params.id);
+    const existing = await findSmsRow(space, id);
+    if (!existing) throw new ApiError(404, 'پیامک پیدا نشد.');
+    if (existing.status !== 'scheduled') throw new ApiError(409, 'فقط پیامک زمان‌بندی‌شده را می‌توان لغو کرد.');
+    await run("UPDATE sms_messages SET status = 'canceled', updated_at = ? WHERE id = ?", [nowIso(), id]);
+    res.json({ message: smsJson(await findSmsRow(space, id)) });
+  });
+
+  const smsRetry = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const id = idParam(req.params.id);
+    const existing = await findSmsRow(space, id);
+    if (!existing) throw new ApiError(404, 'پیامک پیدا نشد.');
+    if (!['failed', 'canceled'].includes(existing.status)) throw new ApiError(409, 'این پیامک قابل ارسال دوباره نیست.');
+    const raw = req.body?.scheduled_at;
+    if (raw !== undefined && raw !== null && raw !== '' && !isValidIsoDateTime(raw)) {
+      throw new ApiError(400, 'زمان ارسال باید به شکل ISO و یک زمان واقعی باشد.');
+    }
+    const scheduledAt = raw ? new Date(raw).toISOString() : nowIso();
+    await run("UPDATE sms_messages SET status = 'scheduled', scheduled_at = ?, error = '', provider_id = '', sent_at = NULL, updated_at = ? WHERE id = ?", [
+      scheduledAt,
+      nowIso(),
+      id,
+    ]);
+    if (smsConfig().configured) setImmediate(() => dispatchDueSms().catch((error) => console.error('[daftarche] sms dispatch:', error)));
+    res.json({ message: smsJson(await findSmsRow(space, id)), sms: smsConfig() });
+  });
+
+  const smsDispatch = ah(async (req, res) => {
+    const result = await dispatchDueSms(50);
+    res.json({ result, sms: smsConfig() });
+  });
+
+  const smsDelete = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const id = idParam(req.params.id);
+    const existing = await findSmsRow(space, id);
+    if (!existing) throw new ApiError(404, 'پیامک پیدا نشد.');
+    await run('DELETE FROM sms_messages WHERE id = ?', [id]);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/categories', requireAuth, categoriesList);
+  app.post('/api/categories', requireAuth, categoriesCreate);
+  app.patch('/api/categories/:id', requireAuth, categoriesUpdate);
+  app.delete('/api/categories/:id', requireAuth, categoriesDelete);
+  app.get('/api/projects', requireAuth, projectsList);
+  app.post('/api/projects', requireAuth, projectsCreate);
+  app.get('/api/projects/:id', requireAuth, projectsGet);
+  app.patch('/api/projects/:id', requireAuth, projectsUpdate);
+  app.delete('/api/projects/:id', requireAuth, projectsDelete);
+  app.get('/api/reminders', requireAuth, remindersList);
+  app.post('/api/reminders', requireAuth, remindersCreate);
+  app.patch('/api/reminders/:id', requireAuth, remindersUpdate);
+  app.delete('/api/reminders/:id', requireAuth, remindersDelete);
+  app.get('/api/sms', requireAuth, smsList);
+  app.post('/api/sms', requireAuth, smsCreate);
+  app.post('/api/sms/dispatch', requireAuth, smsDispatch);
+  app.get('/api/sms/:id', requireAuth, smsGet);
+  app.patch('/api/sms/:id', requireAuth, smsUpdate);
+  app.post('/api/sms/:id/cancel', requireAuth, smsCancel);
+  app.post('/api/sms/:id/retry', requireAuth, smsRetry);
+  app.delete('/api/sms/:id', requireAuth, smsDelete);
 
   /* ============================== API TOKENS ============================= */
 
@@ -1261,11 +2123,31 @@ function makeApp(db) {
         'GET /api/v1/contacts/:id?space=personal',
         'PATCH /api/v1/contacts/:id?space=personal',
         'DELETE /api/v1/contacts/:id?space=personal',
-        'GET /api/v1/tasks?space=personal&status=all|open|done&q=',
+        'GET /api/v1/categories?space=personal&kind=task|project',
+        'POST /api/v1/categories?space=personal',
+        'PATCH /api/v1/categories/:id?space=personal',
+        'DELETE /api/v1/categories/:id?space=personal',
+        'GET /api/v1/projects?space=personal&status=all|open|planned|active|on_hold|done&q=',
+        'POST /api/v1/projects?space=personal',
+        'GET /api/v1/projects/:id?space=personal',
+        'PATCH /api/v1/projects/:id?space=personal',
+        'DELETE /api/v1/projects/:id?space=personal',
+        'GET /api/v1/tasks?space=personal&status=all|open|done|todo|in_progress|waiting&project_id=&category_id=&tag=&q=',
         'POST /api/v1/tasks?space=personal',
         'GET /api/v1/tasks/:id?space=personal',
         'PATCH /api/v1/tasks/:id?space=personal',
         'DELETE /api/v1/tasks/:id?space=personal',
+        'GET /api/v1/reminders?space=personal&status=all|open|done',
+        'POST /api/v1/reminders?space=personal',
+        'PATCH /api/v1/reminders/:id?space=personal',
+        'DELETE /api/v1/reminders/:id?space=personal',
+        'GET /api/v1/sms?space=personal&status=all|scheduled|sent|failed|canceled',
+        'POST /api/v1/sms?space=personal',
+        'GET /api/v1/sms/:id?space=personal',
+        'PATCH /api/v1/sms/:id?space=personal',
+        'POST /api/v1/sms/:id/cancel?space=personal',
+        'POST /api/v1/sms/:id/retry?space=personal',
+        'DELETE /api/v1/sms/:id?space=personal',
       ],
     });
   });
@@ -1285,11 +2167,38 @@ function makeApp(db) {
   app.patch('/api/v1/contacts/:id', contactsUpdate);
   app.delete('/api/v1/contacts/:id', contactsDelete);
 
+  app.get('/api/v1/categories', categoriesList);
+  app.post('/api/v1/categories', categoriesCreate);
+  app.patch('/api/v1/categories/:id', categoriesUpdate);
+  app.delete('/api/v1/categories/:id', categoriesDelete);
+
+  app.get('/api/v1/projects', projectsList);
+  app.post('/api/v1/projects', projectsCreate);
+  app.get('/api/v1/projects/:id', projectsGet);
+  app.patch('/api/v1/projects/:id', projectsUpdate);
+  app.delete('/api/v1/projects/:id', projectsDelete);
+
   app.get('/api/v1/tasks', tasksList);
   app.post('/api/v1/tasks', tasksCreate);
   app.get('/api/v1/tasks/:id', tasksGet);
   app.patch('/api/v1/tasks/:id', tasksUpdate);
   app.delete('/api/v1/tasks/:id', tasksDelete);
+
+  app.get('/api/v1/reminders', remindersList);
+  app.post('/api/v1/reminders', remindersCreate);
+  app.patch('/api/v1/reminders/:id', remindersUpdate);
+  app.delete('/api/v1/reminders/:id', remindersDelete);
+
+  app.get('/api/v1/sms', smsList);
+  app.post('/api/v1/sms', smsCreate);
+  app.post('/api/v1/sms/dispatch', smsDispatch);
+  app.get('/api/v1/sms/:id', smsGet);
+  app.patch('/api/v1/sms/:id', smsUpdate);
+  app.post('/api/v1/sms/:id/cancel', smsCancel);
+  app.post('/api/v1/sms/:id/retry', smsRetry);
+  app.delete('/api/v1/sms/:id', smsDelete);
+
+  app.locals.dispatchDueSms = dispatchDueSms;
 
   /* ============================ HEALTH + STATIC ========================== */
 
@@ -1358,7 +2267,16 @@ export async function startServer(options = {}) {
   const server = app.listen(port, host, () => {
     console.log(`[daftarche] listening on http://${host}:${port}`);
   });
+  let smsTimer = null;
+  if (smsConfig().configured) {
+    smsTimer = setInterval(() => {
+      app.locals.dispatchDueSms(50).catch((error) => console.error('[daftarche] sms dispatch:', error));
+    }, 30000);
+    smsTimer.unref();
+    app.locals.dispatchDueSms(50).catch((error) => console.error('[daftarche] sms dispatch:', error));
+  }
   const shutdown = () => {
+    if (smsTimer) clearInterval(smsTimer);
     server.close(() => {
       try {
         db.close();

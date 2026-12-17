@@ -105,6 +105,66 @@ export async function openDatabase(options = {}) {
       updated_at TEXT NOT NULL,
       CHECK ((owner_user_id IS NOT NULL AND team_id IS NULL) OR (owner_user_id IS NULL AND team_id IS NOT NULL))
     )`,
+    `CREATE TABLE IF NOT EXISTS categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      team_id INTEGER REFERENCES teams(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('task', 'project')),
+      name TEXT NOT NULL,
+      color TEXT NOT NULL DEFAULT '#167a63',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      CHECK ((owner_user_id IS NOT NULL AND team_id IS NULL) OR (owner_user_id IS NULL AND team_id IS NOT NULL))
+    )`,
+    `CREATE TABLE IF NOT EXISTS projects (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      team_id INTEGER REFERENCES teams(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'planned',
+      category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+      tags TEXT NOT NULL DEFAULT '[]',
+      due_date TEXT,
+      contact_id INTEGER REFERENCES contacts(id) ON DELETE SET NULL,
+      created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      CHECK ((owner_user_id IS NOT NULL AND team_id IS NULL) OR (owner_user_id IS NULL AND team_id IS NOT NULL))
+    )`,
+    `CREATE TABLE IF NOT EXISTS reminders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      team_id INTEGER REFERENCES teams(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      remind_at TEXT NOT NULL,
+      only_me INTEGER NOT NULL DEFAULT 0,
+      done INTEGER NOT NULL DEFAULT 0,
+      created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      CHECK ((owner_user_id IS NOT NULL AND team_id IS NULL) OR (owner_user_id IS NULL AND team_id IS NOT NULL))
+    )`,
+    `CREATE TABLE IF NOT EXISTS sms_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      team_id INTEGER REFERENCES teams(id) ON DELETE CASCADE,
+      contact_id INTEGER REFERENCES contacts(id) ON DELETE SET NULL,
+      task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
+      kind TEXT NOT NULL DEFAULT 'manual',
+      phone TEXT NOT NULL,
+      body TEXT NOT NULL,
+      scheduled_at TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'scheduled',
+      provider_id TEXT NOT NULL DEFAULT '',
+      error TEXT NOT NULL DEFAULT '',
+      sent_at TEXT,
+      created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      CHECK ((owner_user_id IS NOT NULL AND team_id IS NULL) OR (owner_user_id IS NULL AND team_id IS NOT NULL))
+    )`,
     `CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_team_members_user ON team_members(user_id)`,
@@ -114,11 +174,34 @@ export async function openDatabase(options = {}) {
     `CREATE INDEX IF NOT EXISTS idx_contacts_team ON contacts(team_id)`,
     `CREATE INDEX IF NOT EXISTS idx_tasks_owner ON tasks(owner_user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_tasks_team ON tasks(team_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_categories_owner ON categories(owner_user_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_categories_team ON categories(team_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_projects_owner ON projects(owner_user_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_projects_team ON projects(team_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_reminders_owner ON reminders(owner_user_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_reminders_team ON reminders(team_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_sms_owner ON sms_messages(owner_user_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_sms_team ON sms_messages(team_id)`,
   ];
 
   for (const sql of schema) {
     await db.execute(sql);
   }
+
+  // Lightweight migrations for databases created by older versions.
+  const taskColumns = new Set((await db.execute('PRAGMA table_info(tasks)')).rows.map((row) => row.name));
+  const taskAdditions = [
+    ['status', "TEXT NOT NULL DEFAULT 'todo'"],
+    ['project_id', 'INTEGER REFERENCES projects(id) ON DELETE SET NULL'],
+    ['category_id', 'INTEGER REFERENCES categories(id) ON DELETE SET NULL'],
+    ['tags', "TEXT NOT NULL DEFAULT '[]'"],
+    ['notify_on_status_change', 'INTEGER NOT NULL DEFAULT 0'],
+    ['status_sms_template', "TEXT NOT NULL DEFAULT ''"],
+  ];
+  for (const [name, definition] of taskAdditions) {
+    if (!taskColumns.has(name)) await db.execute(`ALTER TABLE tasks ADD COLUMN ${name} ${definition}`);
+  }
+  await db.execute("UPDATE tasks SET status = 'done' WHERE completed = 1 AND status = 'todo'");
 
   return db;
 }

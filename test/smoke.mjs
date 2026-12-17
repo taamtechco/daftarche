@@ -28,6 +28,12 @@ async function startServer() {
       PORT: String(PORT),
       HOST: '127.0.0.1',
       DATABASE_URL: `file:${DB_PATH}`,
+      // Always use the temporary test database, never a hosted database from the shell.
+      TURSO_DATABASE_URL: '',
+      TURSO_AUTH_TOKEN: '',
+      SMS_PROVIDER: '',
+      SMS_WEBHOOK_URL: '',
+      KAVENEGAR_API_KEY: '',
       PUBLIC_BASE_URL: BASE,
     },
     stdio: ['ignore', 'pipe', 'pipe'],

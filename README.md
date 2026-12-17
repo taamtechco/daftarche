@@ -4,8 +4,13 @@ A small Persian (RTL), mobile-first contacts + tasks PWA for Amin Afzali.
 
 - Email + password accounts. Each account has its own private data.
 - Contacts: list, search, add, edit, delete. Fields: name, phone, company/role, notes, tags. Phone numbers open the dialer with one tap.
-- Tasks: list, add, edit, delete, mark done / open. Fields: title, due date (Jalali calendar picker in the UI), linked contact, assignee.
-- Team spaces: create a team, invite a friend by email link, share contacts and tasks with every member. Personal data stays in the personal space.
+- Tasks: list, add, edit, delete, status (`todo`, `in_progress`, `waiting`, `done`), due date, linked contact, assignee, project, category, tags and an optional status-change SMS with an editable template.
+- Projects: name, description, status (`planned`, `active`, `on_hold`, `done`), separate project categories, tags, due date, linked contact and task progress.
+- Separate task categories and project categories, plus tags on contacts, tasks and projects.
+- Reminders: title, note, date/time, personal or team-wide. The Android app shows local notifications and syncs team reminders for every member.
+- SMS section (separate from reminders): pick a contact or enter a phone number, write the text and choose the send time. Edit or cancel scheduled messages, retry failed ones.
+- Team spaces: create a team, invite a friend by email link, share contacts, tasks, projects and reminders with every member. Personal data stays in the personal space.
+- Android app built with Flutter in `mobile/` (see below).
 - Installable PWA: manifest, icons, standalone display, service worker app-shell cache, install button when the browser offers it.
 - JSON API (`/api/v1`) with personal tokens managed on the Settings page.
 
@@ -39,6 +44,11 @@ npm test   # end-to-end smoke test: starts the real server on a temporary DB
 | `DATABASE_URL` | — | Explicit libSQL URL override (`file:...` or `libsql://...`). |
 | `PUBLIC_BASE_URL` | derived from the request | Public URL used in invite links, e.g. `https://daftarche.onrender.com`. |
 | `ALLOWED_ORIGINS` | — | Optional comma-separated list of extra browser origins allowed for cookie-authenticated writes. Normally not needed. |
+| `SMS_PROVIDER` | — | SMS provider. Set to `kavenegar` together with `KAVENEGAR_API_KEY` to send real SMS. |
+| `KAVENEGAR_API_KEY` | — | Kavenegar API key (Dashboard → Settings → API Key). |
+| `KAVENEGAR_SENDER` | — | Optional Kavenegar sender line number. |
+| `SMS_WEBHOOK_URL` | — | Alternative to Kavenegar: the server POSTs `{ "to": "...", "message": "..." }` as JSON to this URL for each due SMS. Any 2xx response counts as sent. |
+| `SMS_WEBHOOK_TOKEN` | — | Optional bearer token sent to `SMS_WEBHOOK_URL`. |
 
 ## Deploy for free (Render + Turso)
 
@@ -261,6 +271,8 @@ public/jalali.js       Jalali date conversion and formatting
 public/styles.css      Mobile-first styles, self-hosted Vazirmatn font
 public/manifest.webmanifest, public/sw.js, public/icons/, public/fonts/
 test/smoke.mjs         End-to-end HTTP smoke test
+test/features.mjs      API tests for projects, categories, reminders and SMS
+mobile/                Flutter Android app
 render.yaml            Free Render Blueprint (needs Turso env vars)
 Dockerfile             Alternative container deploy with a persistent /data volume
 ```
@@ -272,3 +284,103 @@ Dockerfile             Alternative container deploy with a persistent /data volu
 - The app has no file attachments, recurring tasks, or notifications.
 - API tokens are shown once and stored only as SHA-256 hashes. Session cookies are HTTP-only and SameSite=Lax. Passwords are hashed with scrypt.
 - The free Render service sleeps when idle; see the deployment notes above.
+- SMS sending needs a configured provider on the server. Without one, messages are stored and shown in the app, but not sent. When Render is asleep, due messages are sent after it wakes up and the dispatcher runs.
+- Team notifications without Firebase: each member's app schedules its team reminders locally when it opens or when Android runs the periodic background sync (about every 15 minutes).
+
+## Android app (Flutter)
+
+The native Android client lives in `mobile/`. It is a Flutter app with Persian RTL UI and a Vazirmatn font.
+
+What it does:
+
+- Login with email + password, sign-up, or an API token (for example the Buffy token). Server address defaults to `https://daftarche.onrender.com` and can be changed before login.
+- Contacts: add/edit/delete, search, tags, and **«انتخاب از مخاطبین گوشی»** to import a name and phone number from the phone's contacts.
+- Tasks: list and search, status filters, filter by project/category/tag, quick complete, add/edit/delete, Jalali due-date picker, project/category/tags, and an optional **«پیامک هنگام تغییر وضعیت»** switch with an editable SMS template and live preview. Placeholders: `{name}`, `{task}`, `{project}`, `{status}`.
+- Projects: add/edit/delete, status, project categories, tags, due date, linked contact and progress bar (done tasks / total tasks).
+- Categories: separate tabs for task categories and project categories, with colors.
+- Reminders: add/edit/delete, Jalali date and time, local notifications. In a team space choose «فقط برای خودم» or «برای همه اعضای تیم».
+- SMS screen: separate from reminders. Compose with a contact or a manual number, text and send date/time; edit/cancel scheduled messages; retry failed/cancelled ones. Status-change SMS messages also appear here and can be edited while still scheduled.
+- Bottom tabs: امروز، کارها، پروژه‌ها، مخاطبان، بیشتر. Switch between personal and team spaces from the top bar.
+
+### Build the APK
+
+Requirements: Flutter 3.50+ (Dart 3.14+) and Android SDK 36 with JDK 17.
+
+```bash
+cd mobile
+flutter pub get
+flutter build apk --release
+# APK: build/app/outputs/flutter-apk/app-release.apk
+```
+
+Install the APK on Android by opening it on the phone and allowing install from unknown sources. The release build uses the debug signing key (fine for direct install; replace it with your own keystore for store publishing).
+
+### Permissions used
+
+- `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`, `RECEIVE_BOOT_COMPLETED`: reminder notifications.
+- `READ_CONTACTS`: importing a contact from the phone. The app asks before reading contacts.
+- `INTERNET`: API calls.
+- Android runs the reminder background sync through WorkManager; allow notifications and exact alarms for reminders to fire on time.
+- No SMS permission is requested: SMS is sent by the server, not by the phone's SIM card.
+
+### Reminder delivery
+
+- Personal reminders and team reminders created by you are scheduled as local notifications on your phone as soon as the app loads or syncs.
+- A team reminder with «برای همه اعضای تیم» is stored once in the team space. Other members receive it on their phones after their app syncs (on open or via the periodic background task).
+- Deleting or completing a reminder cancels its local notification on the next sync.
+
+### SMS setup
+
+1. In the Render dashboard open the `daftarche` service → **Environment**.
+2. For Kavenegar set `SMS_PROVIDER=kavenegar`, `KAVENEGAR_API_KEY=<your key>` and optionally `KAVENEGAR_SENDER=<line>`.
+3. Or set `SMS_WEBHOOK_URL` to your own SMS gateway endpoint (and `SMS_WEBHOOK_TOKEN` if needed).
+4. Save and let Render redeploy. The SMS screen then shows that the SMS service is active; otherwise it shows a banner that messages are stored but not sent.
+
+### Reminder and SMS API additions
+
+All new endpoints exist under both `/api` (cookie session) and `/api/v1` (Bearer token), with `?space=personal` or `?space=team:<id>`.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/v1/categories?space=personal&kind=task|project` | List categories. |
+| `POST` | `/api/v1/categories?space=personal` | Create a category → `201 { category }`. Body: `kind`, `name`, `color`. |
+| `PATCH` | `/api/v1/categories/:id?space=personal` | Rename or recolor. |
+| `DELETE` | `/api/v1/categories/:id?space=personal` | Delete; linked tasks/projects keep existing with no category. |
+| `GET` | `/api/v1/projects?space=personal&status=&category_id=&tag=&q=` | List projects with `task_total` and `task_done`. |
+| `POST` / `PATCH` / `GET` / `DELETE` | `/api/v1/projects[/:id]` | Project CRUD. Fields: `name`, `description`, `status`, `category_id`, `tags`, `due_date`, `contact_id`. |
+| `GET` | `/api/v1/reminders?space=personal&status=all|open|done` | List reminders. |
+| `POST` / `PATCH` / `DELETE` | `/api/v1/reminders[/:id]` | Reminder CRUD. Fields: `title`, `note`, `remind_at` (ISO datetime), `only_me`, and `done` on update. |
+| `GET` | `/api/v1/sms?space=personal&status=&contact_id=` | List SMS messages plus `{ sms: { configured, provider } }`. |
+| `POST` | `/api/v1/sms?space=personal` | Schedule an SMS. Fields: `contact_id` or `phone`, `body`, `scheduled_at` (ISO datetime). |
+| `PATCH` / `DELETE` | `/api/v1/sms/:id?space=personal` | Edit a scheduled SMS, or delete it. |
+| `POST` | `/api/v1/sms/:id/cancel?space=personal` | Cancel a scheduled SMS. |
+| `POST` | `/api/v1/sms/:id/retry?space=personal` | Retry a failed or cancelled SMS; optional `scheduled_at`. |
+
+Task fields added to the existing task endpoints:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `status` | string | `todo`, `in_progress`, `waiting` or `done`. `completed` stays compatible and mirrors `status == done`. |
+| `project_id` | number or `null` | Project must exist in the same space. |
+| `category_id` | number or `null` | Must be a task category in the same space. |
+| `tags` | string[] | Up to 12 tags. |
+| `notify_on_status_change` | boolean | When true and the task has a linked contact with a phone, each status change queues one SMS to that contact. |
+| `status_sms_template` | string | Optional editable SMS text. Empty uses the default template. Placeholders: `{name}`, `{task}`, `{project}`, `{status}`. |
+
+When a `PATCH /api/v1/tasks/:id` changes the status and queues an SMS, the response includes `sms_queued` (the SMS id) or `null`. The queued message has `kind: "task_status"` and can be edited or cancelled through the SMS endpoints while its status is `scheduled`.
+
+Task filters: `status` accepts `all`, `open`, `done`, or one of the four statuses; `project_id`, `category_id` and `tag` narrow the list. Projects accept `status=all|open|archived|planned|active|on_hold|done`, `category_id`, `tag`, `q`.
+
+### Mobile project layout
+
+```
+mobile/lib/main.dart          app shell, login, tabs (today, tasks, projects, contacts, more)
+mobile/lib/screens.dart       reminders, SMS and categories screens
+mobile/lib/sheets.dart        add/edit sheets, contact picker from the phone
+mobile/lib/api.dart           models and HTTP client (cookie or Bearer token)
+mobile/lib/notifications.dart local notifications + WorkManager reminder sync
+mobile/lib/utils.dart         Jalali calendar, formatting and labels
+mobile/lib/widgets.dart       shared cards, chips and tiles
+mobile/test/widget_test.dart  Dart unit tests for Jalali conversion and digits
+test/features.mjs             API feature test (categories, projects, reminders, SMS, status SMS)
+```
