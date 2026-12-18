@@ -269,6 +269,39 @@ class SmsResult {
   SmsResult(this.messages, {this.configured = false, this.provider = 'none'});
 }
 
+class Note {
+  final int id;
+  final String title;
+  final String content;
+  final String link;
+  final String image;
+  final List<Map<String, dynamic>> aiQa;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  Note({
+    required this.id,
+    this.title = '',
+    this.content = '',
+    this.link = '',
+    this.image = '',
+    this.aiQa = const [],
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory Note.fromJson(Map<String, dynamic> json) => Note(
+        id: _intOrNull(json['id']) ?? 0,
+        title: (json['title'] ?? '').toString(),
+        content: (json['content'] ?? '').toString(),
+        link: (json['link'] ?? '').toString(),
+        image: (json['image'] ?? '').toString(),
+        aiQa: (json['ai_qa'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList(),
+        createdAt: DateTime.tryParse((json['created_at'] ?? '').toString())?.toLocal() ?? DateTime.now(),
+        updatedAt: DateTime.tryParse((json['updated_at'] ?? '').toString())?.toLocal() ?? DateTime.now(),
+      );
+}
+
 class ApiClient {
   String serverUrl;
   final String mode; // cookie | token
@@ -493,6 +526,23 @@ class ApiClient {
   Future<void> cancelSms(String space, int id) async => _send('POST', _uri('/sms/$id/cancel', space));
   Future<void> retrySms(String space, int id) async => _send('POST', _uri('/sms/$id/retry', space));
   Future<void> deleteSms(String space, int id) async => _send('DELETE', _uri('/sms/$id', space));
+
+  Future<List<Note>> listNotes(String space) async {
+    final data = await _send('GET', _uri('/notes', space));
+    return (data['notes'] as List? ?? []).whereType<Map>().map((e) => Note.fromJson(Map<String, dynamic>.from(e))).toList();
+  }
+
+  Future<Note> createNote(String space, Map<String, dynamic> values) async {
+    final data = await _send('POST', _uri('/notes', space), body: values);
+    return Note.fromJson(Map<String, dynamic>.from(data['note'] as Map));
+  }
+
+  Future<Note> updateNote(String space, int id, Map<String, dynamic> values) async {
+    final data = await _send('PATCH', _uri('/notes/$id', space), body: values);
+    return Note.fromJson(Map<String, dynamic>.from(data['note'] as Map));
+  }
+
+  Future<void> deleteNote(String space, int id) async => _send('DELETE', _uri('/notes/$id', space));
 }
 
 String apiErrorText(Object error) {

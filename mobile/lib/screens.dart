@@ -5,6 +5,133 @@ import 'sheets.dart';
 import 'utils.dart';
 import 'widgets.dart';
 
+/* ================================= Notes ================================= */
+
+class NotesScreen extends StatefulWidget {
+  final ApiClient client;
+  final Space space;
+  const NotesScreen({super.key, required this.client, required this.space});
+  @override
+  State<NotesScreen> createState() => _NotesScreenState();
+}
+
+class _NotesScreenState extends State<NotesScreen> {
+  List<Note> _notes = [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final list = await widget.client.listNotes(widget.space.key);
+      if (!mounted) return;
+      setState(() {
+        _notes = list;
+        _error = null;
+        _loading = false;
+      });
+    } catch (e) {
+      if (mounted) setState(() {
+        _error = apiErrorText(e);
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _add() async {
+    final result = await showNoteForm(context, client: widget.client, space: widget.space);
+    if (result == true) {
+      await _load();
+      if (mounted) showAppSnack(context, 'یادداشت ثبت شد.');
+    }
+  }
+
+  Future<void> _edit(Note note) async {
+    final result = await showNoteForm(context, client: widget.client, space: widget.space, note: note);
+    if (result == true) await _load();
+  }
+
+  Future<void> _delete(Note note) async {
+    final ok = await confirmDialog(context, title: 'حذف یادداشت', text: 'یادداشت حذف شود؟');
+    if (!ok) return;
+    try {
+      await widget.client.deleteNote(widget.space.key, note.id);
+      await _load();
+    } catch (e) {
+      if (mounted) showAppSnack(context, apiErrorText(e), error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_error != null) return Center(child: Text(_error!));
+    if (_notes.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.sticky_note_2_outlined, size: 48, color: kMuted),
+            const SizedBox(height: 12),
+            const Text('یادداشتی نیست.', style: TextStyle(color: kMuted)),
+            const SizedBox(height: 12),
+            FilledButton(onPressed: _add, child: const Text('یادداشت جدید')),
+          ],
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView.separated(
+        padding: const EdgeInsets.all(16),
+        itemCount: _notes.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        itemBuilder: (ctx, i) {
+          final n = _notes[i];
+          return AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (n.title.isNotEmpty) Text(n.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: kInk)),
+                if (n.content.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(n.content, style: const TextStyle(fontSize: 13, color: kInk, height: 1.6))),
+                if (n.link.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(n.link, style: const TextStyle(fontSize: 12, color: kPrimary))),
+                if (n.image.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('عکس: ${n.image.substring(0, n.image.length > 40 ? 40 : n.image.length)}…', style: const TextStyle(fontSize: 11, color: kMuted))),
+                if (n.aiQa.isNotEmpty) ...[
+                  const Divider(height: 16),
+                  ...n.aiQa.map((q) => Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text((q['q'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5, color: kInk)),
+                            if ((q['a'] ?? '').toString().isNotEmpty) Text((q['a'] ?? '').toString(), style: const TextStyle(fontSize: 12.5, color: kMuted, height: 1.5)),
+                            if (q['pending'] == true) const Text('در انتظار تحلیل توسط Buffy', style: TextStyle(fontSize: 11, color: kMuted, fontStyle: FontStyle.italic)),
+                          ],
+                        ),
+                      )),
+                ],
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    TextButton(onPressed: () => _edit(n), child: const Text('ویرایش')),
+                    const SizedBox(width: 8),
+                    TextButton(onPressed: () => _delete(n), child: const Text('حذف', style: TextStyle(color: Colors.red))),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
 /* ================================ Reminders ================================ */
 
 class RemindersScreen extends StatefulWidget {

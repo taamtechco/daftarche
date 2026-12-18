@@ -1075,3 +1075,159 @@ class _SmsFormSheetState extends State<_SmsFormSheet> {
     );
   }
 }
+
+Future<bool> showNoteForm(BuildContext context, {required ApiClient client, required Space space, Note? note}) async {
+  final result = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _NoteFormSheet(client: client, space: space, note: note),
+  );
+  return result == true;
+}
+
+class _NoteFormSheet extends StatefulWidget {
+  final ApiClient client;
+  final Space space;
+  final Note? note;
+  const _NoteFormSheet({required this.client, required this.space, this.note});
+  @override
+  State<_NoteFormSheet> createState() => _NoteFormSheetState();
+}
+
+class _NoteFormSheetState extends State<_NoteFormSheet> {
+  late final TextEditingController _title;
+  late final TextEditingController _content;
+  late final TextEditingController _link;
+  late final TextEditingController _image;
+  late final TextEditingController _question;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final n = widget.note;
+    _title = TextEditingController(text: n?.title ?? '');
+    _content = TextEditingController(text: n?.content ?? '');
+    _link = TextEditingController(text: n?.link ?? '');
+    _image = TextEditingController(text: n?.image ?? '');
+    _question = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _content.dispose();
+    _link.dispose();
+    _image.dispose();
+    _question.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final title = _title.text.trim();
+    final content = _content.text.trim();
+    final link = _link.text.trim();
+    final image = _image.text.trim();
+    if (title.isEmpty && content.isEmpty && link.isEmpty && image.isEmpty) {
+      setState(() => _error = 'حداقل یکی از عنوان، متن، لینک یا عکس را وارد کنید.');
+      return;
+    }
+    if (link.isNotEmpty && !link.startsWith('http://') && !link.startsWith('https://')) {
+      setState(() => _error = 'لینک باید با http:// یا https:// شروع شود.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final qa = widget.note?.aiQa ?? const [];
+      final values = {
+        'title': title,
+        'content': content,
+        'link': link,
+        'image': image,
+        'ai_qa': qa,
+      };
+      if (widget.note == null) {
+        await widget.client.createNote(widget.space.key, values);
+      } else {
+        await widget.client.updateNote(widget.space.key, widget.note!.id, values);
+      }
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() {
+        _saving = false;
+        _error = apiErrorText(e);
+      });
+    }
+  }
+
+  Future<void> _addQuestion() async {
+    final q = _question.text.trim();
+    if (q.isEmpty) {
+      setState(() => _error = 'سوال را وارد کنید.');
+      return;
+    }
+    if (widget.note == null) {
+      setState(() => _error = 'ابتدا یادداشت را ذخیره کنید.');
+      return;
+    }
+    try {
+      final qa = List<Map<String, dynamic>>.from(widget.note!.aiQa);
+      qa.add({'q': q, 'a': '', 'pending': true, 'at': DateTime.now().toIso8601String()});
+      await widget.client.updateNote(widget.space.key, widget.note!.id, {'ai_qa': qa});
+      _question.clear();
+      if (mounted) showAppSnack(context, 'سوال ذخیره شد. برای تحلیل در چت Buffy بگویید «تحلیل یادداشت‌ها».');
+    } catch (e) {
+      if (mounted) setState(() => _error = apiErrorText(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottom),
+      child: Container(
+        decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SheetHeader(title: widget.note == null ? 'یادداشت جدید' : 'ویرایش یادداشت'),
+              const SizedBox(height: 10),
+              AppTextField(controller: _title, label: 'عنوان (اختیاری)', hint: 'عنوان یادداشت'),
+              const SizedBox(height: 10),
+              AppTextField(controller: _content, label: 'متن', hint: 'متن یادداشت...', maxLines: 6),
+              const SizedBox(height: 10),
+              AppTextField(controller: _link, label: 'لینک (اختیاری)', hint: 'https://...'),
+              const SizedBox(height: 10),
+              AppTextField(controller: _image, label: 'عکس (URL) (اختیاری)', hint: 'https://.../image.jpg'),
+              if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: const TextStyle(color: kDanger, fontSize: 12.5))),
+              const SizedBox(height: 12),
+              FullWidthButton(label: widget.note == null ? 'ذخیره یادداشت' : 'ذخیره تغییرات', onPressed: _save, loading: _saving, icon: Icons.save_rounded),
+              const SizedBox(height: 16),
+              const Text('هوش مصنوعی (Buffy)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: kInk)),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(child: AppTextField(controller: _question, label: 'سوال', hint: 'مثلاً: متنش را استخراج کن / تحلیلش کن / خلاصه کن')),
+                  const SizedBox(width: 8),
+                  FilledButton(onPressed: _saving ? null : _addQuestion, child: const Text('ثبت سوال')),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text('پس از ثبت سوال، در چت Buffy بگویید «تحلیل یادداشت‌ها» تا تحلیل شود.', style: TextStyle(fontSize: 11.5, color: kMuted)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

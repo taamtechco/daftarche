@@ -378,6 +378,7 @@ class _HomeShellState extends State<HomeShell> {
   List<Category> _categories = [];
   List<Reminder> _reminders = [];
   List<SmsMessage> _sms = [];
+  List<Note> _notes = [];
   bool _smsConfigured = false;
   bool _afterFirstLoad = false;
 
@@ -402,10 +403,12 @@ class _HomeShellState extends State<HomeShell> {
         widget.client.listCategories(key),
         widget.client.listReminders(key),
         widget.client.listSms(key),
+        widget.client.listNotes(key),
       ]);
       if (!mounted || key != _space.key) return;
       final reminders = (results[4] as List<Reminder>)..sort((a, b) => a.remindAt.compareTo(b.remindAt));
       final smsResult = results[5] as SmsResult;
+      final notes = results[6] as List<Note>;
       setState(() {
         _contacts = results[0] as List<Contact>;
         _tasks = results[1] as List<TaskItem>;
@@ -413,6 +416,7 @@ class _HomeShellState extends State<HomeShell> {
         _categories = results[3] as List<Category>;
         _reminders = reminders;
         _sms = smsResult.messages;
+        _notes = notes;
         _smsConfigured = smsResult.configured;
         _error = null;
         _loading = false;
@@ -459,6 +463,7 @@ class _HomeShellState extends State<HomeShell> {
       _categories = [];
       _reminders = [];
       _sms = [];
+      _notes = [];
       _tab = 0;
     });
     await _reload(initial: true);
@@ -580,6 +585,19 @@ class _HomeShellState extends State<HomeShell> {
     if (mounted && result == 'deleted') showAppSnack(context, 'پروژه حذف شد.');
   }
 
+  Future<void> _addNote() async {
+    final result = await showNoteForm(context, client: widget.client, space: _space);
+    if (result == true) {
+      await _reload();
+      if (mounted) showAppSnack(context, 'یادداشت ثبت شد.');
+    }
+  }
+
+  Future<void> _editNote(Note note) async {
+    final result = await showNoteForm(context, client: widget.client, space: _space, note: note);
+    if (result == true) await _reload();
+  }
+
   Future<void> _addReminder() async {
     final result = await showReminderForm(context, client: widget.client, space: _space);
     if (result != null) {
@@ -637,6 +655,7 @@ class _HomeShellState extends State<HomeShell> {
     if (_tab == 1) return FloatingActionButton.extended(onPressed: _addContact, icon: const Icon(Icons.person_add_alt_1_rounded), label: const Text('مخاطب جدید'));
     if (_tab == 2) return FloatingActionButton.extended(onPressed: _addTask, icon: const Icon(Icons.add_task_rounded), label: const Text('کار جدید'));
     if (_tab == 3) return FloatingActionButton.extended(onPressed: _addProject, icon: const Icon(Icons.create_new_folder_rounded), label: const Text('پروژه جدید'));
+    if (_tab == 4) return FloatingActionButton.extended(onPressed: _addNote, icon: const Icon(Icons.sticky_note_2_rounded), label: const Text('یادداشت جدید'));
     return const SizedBox.shrink();
   }
 
@@ -677,6 +696,7 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(icon: Icon(Icons.task_alt_outlined), selectedIcon: Icon(Icons.task_alt_rounded), label: 'کارها'),
           NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder_rounded), label: 'پروژه‌ها'),
           NavigationDestination(icon: Icon(Icons.contacts_outlined), selectedIcon: Icon(Icons.contacts_rounded), label: 'مخاطبان'),
+          NavigationDestination(icon: Icon(Icons.sticky_note_2_outlined), selectedIcon: Icon(Icons.sticky_note_2_rounded), label: 'یادداشت‌ها'),
           NavigationDestination(icon: Icon(Icons.more_horiz_rounded), selectedIcon: Icon(Icons.more_horiz_rounded), label: 'بیشتر'),
         ],
       ),
@@ -739,6 +759,7 @@ class _HomeShellState extends State<HomeShell> {
                             onAddCategory: _openCategories,
                           ),
                           ProjectsTab(projects: _projects, tasks: _tasks, onAdd: _addProject, onEdit: _editProject),
+                          NotesScreen(client: widget.client, space: _space),
                           MoreTab(
                             userName: _myName,
                             userEmail: (widget.user['email'] ?? '').toString(),
