@@ -1202,13 +1202,13 @@ class _NoteFormSheetState extends State<_NoteFormSheet> {
             children: [
               SheetHeader(title: widget.note == null ? 'یادداشت جدید' : 'ویرایش یادداشت'),
               const SizedBox(height: 10),
-              AppTextField(controller: _title, label: 'عنوان (اختیاری)', hint: 'عنوان یادداشت'),
+              TextField(controller: _title, decoration: appInputDecoration('عنوان (اختیاری)', hint: 'عنوان یادداشت')),
               const SizedBox(height: 10),
-              AppTextField(controller: _content, label: 'متن', hint: 'متن یادداشت...', maxLines: 6),
+              TextField(controller: _content, maxLines: 6, decoration: appInputDecoration('متن', hint: 'متن یادداشت...')),
               const SizedBox(height: 10),
-              AppTextField(controller: _link, label: 'لینک (اختیاری)', hint: 'https://...'),
+              TextField(controller: _link, textDirection: TextDirection.ltr, decoration: appInputDecoration('لینک (اختیاری)', hint: 'https://...')),
               const SizedBox(height: 10),
-              AppTextField(controller: _image, label: 'عکس (URL) (اختیاری)', hint: 'https://.../image.jpg'),
+              TextField(controller: _image, textDirection: TextDirection.ltr, decoration: appInputDecoration('عکس (URL) (اختیاری)', hint: 'https://.../image.jpg')),
               if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: const TextStyle(color: kDanger, fontSize: 12.5))),
               const SizedBox(height: 12),
               FullWidthButton(label: widget.note == null ? 'ذخیره یادداشت' : 'ذخیره تغییرات', onPressed: _save, loading: _saving, icon: Icons.save_rounded),
@@ -1217,7 +1217,7 @@ class _NoteFormSheetState extends State<_NoteFormSheet> {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  Expanded(child: AppTextField(controller: _question, label: 'سوال', hint: 'مثلاً: متنش را استخراج کن / تحلیلش کن / خلاصه کن')),
+                  Expanded(child: TextField(controller: _question, decoration: appInputDecoration('سوال', hint: 'مثلاً: متنش را استخراج کن / تحلیلش کن / خلاصه کن'))),
                   const SizedBox(width: 8),
                   FilledButton(onPressed: _saving ? null : _addQuestion, child: const Text('ثبت سوال')),
                 ],
