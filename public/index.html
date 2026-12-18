@@ -216,6 +216,19 @@
         <div id="smsList" class="card-list" aria-live="polite"></div>
       </section>
 
+      <!-- Notes -->
+      <section id="view-notes" class="view" aria-labelledby="notesHeading" hidden>
+        <div class="view-head">
+          <div>
+            <h1 id="notesHeading">یادداشت‌ها</h1>
+            <p class="view-sub" id="notesSub"></p>
+          </div>
+          <button type="button" id="newNoteBtn" class="btn btn-primary btn-small">+ یادداشت جدید</button>
+        </div>
+
+        <div id="notesList" class="card-list" aria-live="polite"></div>
+      </section>
+
       <!-- Settings -->
       <section id="view-settings" class="view" aria-labelledby="settingsHeading" hidden>
         <div class="view-head">
@@ -311,6 +324,9 @@
       </button>
       <button type="button" class="nav-btn" data-tab="sms">
         <span id="navIconSms" aria-hidden="true"></span><span>پیامک</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="notes">
+        <span id="navIconNotes" aria-hidden="true"></span><span>یادداشت‌ها</span>
       </button>
       <button type="button" class="nav-btn" data-tab="settings">
         <span id="navIconSettings" aria-hidden="true"></span><span>بیشتر</span>
@@ -672,6 +688,55 @@
         </div>
         <button type="button" id="categoryDelete" class="btn btn-danger-text" hidden>حذف دسته‌بندی</button>
       </form>
+    </div>
+  </div>
+
+  <!-- Note form sheet -->
+  <div class="modal-backdrop" id="noteModal" hidden>
+    <div class="sheet sheet-tall" role="dialog" aria-modal="true" aria-labelledby="noteModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="noteModalTitle">یادداشت جدید</h2>
+        <button type="button" class="icon-btn" data-close-modal="noteModal" aria-label="بستن"></button>
+      </div>
+      <form id="noteForm" novalidate>
+        <div class="field">
+          <label for="noteTitle">عنوان <span class="optional">(اختیاری)</span></label>
+          <input id="noteTitle" type="text" maxlength="200" autocomplete="off" placeholder="عنوان یادداشت">
+        </div>
+        <div class="field">
+          <label for="noteContent">متن</label>
+          <textarea id="noteContent" rows="6" maxlength="20000" placeholder="متن یادداشت..."></textarea>
+        </div>
+        <div class="field">
+          <label for="noteLink">لینک <span class="optional">(اختیاری)</span></label>
+          <input id="noteLink" type="url" autocomplete="off" placeholder="https://...">
+          <p class="field-error" data-error-for="link" hidden></p>
+        </div>
+        <div class="field">
+          <label>عکس <span class="optional">(اختیاری)</span></label>
+          <input id="noteImageFile" type="file" accept="image/*">
+          <img id="noteImagePreview" alt="" hidden style="max-width:100%;margin-top:8px;border-radius:8px;">
+          <button type="button" id="noteImageClear" class="btn btn-ghost btn-small" hidden>حذف عکس</button>
+        </div>
+        <div id="noteFormError" class="form-error" role="alert" hidden></div>
+        <div class="sheet-actions">
+          <button type="submit" id="noteSubmit" class="btn btn-primary">ذخیره یادداشت</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="noteModal">انصراف</button>
+        </div>
+        <button type="button" id="noteDelete" class="btn btn-danger-text" hidden>حذف یادداشت</button>
+      </form>
+
+      <div class="field" style="margin-top:12px;">
+        <label>هوش مصنوعی</label>
+        <div class="ai-box">
+          <input id="noteAiQuestion" type="text" placeholder="مثلاً: متنش را استخراج کن / تحلیلش کن / خلاصه کن">
+          <button type="button" id="noteAiBtn" class="btn btn-soft btn-small">تحلیل</button>
+        </div>
+        <div id="noteAiStatus" class="helper" hidden></div>
+        <div id="noteAiResult" class="ai-result" hidden></div>
+        <div id="noteAiHistory" class="ai-history"></div>
+      </div>
     </div>
   </div>
 

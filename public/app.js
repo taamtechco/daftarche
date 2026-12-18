@@ -148,6 +148,8 @@ const state = {
   reminders: [],
   sms: [],
   smsConfig: null,
+  notes: [],
+  noteDraft: null,
   loadedKey: null,
   loadingKey: null,
   loadError: null,
@@ -167,6 +169,7 @@ const state = {
   editingProjectId: null,
   projectDraftDue: null,
   editingReminderId: null,
+  editingNoteId: null,
   reminderDraft: null,
   editingSmsId: null,
   smsDraft: null,
@@ -505,6 +508,7 @@ const FAB_INFO = {
   projects: ['پروژه جدید', 'افزودن پروژه جدید'],
   reminders: ['یادآور جدید', 'افزودن یادآور جدید'],
   sms: ['پیامک جدید', 'نوشتن پیامک جدید'],
+  notes: ['یادداشت جدید', 'افزودن یادداشت جدید'],
 };
 
 function updateFab() {
@@ -525,6 +529,7 @@ const TAB_VIEWS = {
   projects: 'view-projects',
   reminders: 'view-reminders',
   sms: 'view-sms',
+  notes: 'view-notes',
   settings: 'view-settings',
 };
 
@@ -660,6 +665,8 @@ async function loadSpace() {
   state.reminders = [];
   state.sms = [];
   state.smsConfig = null;
+  state.notes = [];
+  state.noteDraft = null;
   renderLoading();
   try {
     const query = `?space=${encodeURIComponent(key)}`;
@@ -670,6 +677,7 @@ async function loadSpace() {
       api(`/api/projects${query}`),
       api(`/api/reminders${query}`),
       api(`/api/sms${query}`),
+      api(`/api/notes${query}`),
     ]);
     if (state.activeSpace !== key) return;
     state.contacts = contactsData.contacts;
@@ -679,6 +687,7 @@ async function loadSpace() {
     state.reminders = remindersData.reminders;
     state.sms = smsData.messages;
     state.smsConfig = smsData.sms;
+    state.notes = (notesData && notesData.notes) || [];
     state.loadedKey = key;
     state.loadingKey = null;
     seedNotifiedReminders();
@@ -694,6 +703,7 @@ async function loadSpace() {
     renderProjects();
     renderReminders();
     renderSms();
+    renderNotes();
     renderSettingsDynamic();
   }
 }
@@ -704,6 +714,7 @@ function renderAll() {
   renderProjects();
   renderReminders();
   renderSms();
+  renderNotes();
   renderSettingsDynamic();
 }
 
@@ -1915,6 +1926,19 @@ async function deleteReminder(id) {
   }
 }
 
+async function deleteNote(id) {
+  const note = (state.notes || []).find((item) => item.id === id);
+  if (!note) return;
+  if (!window.confirm('یادداشت حذف شود؟')) return;
+  try {
+    await api(`/api/notes/${id}?space=${encodeURIComponent(state.activeSpace)}`, { method: 'DELETE' });
+    await loadSpace();
+    showToast('یادداشت حذف شد.');
+  } catch (error) {
+    if (!error.silent) showToast(errorSentence(error.message), { error: true });
+  }
+}
+
 async function toggleReminder(id) {
   const reminder = state.reminders.find((item) => item.id === id);
   if (!reminder) return;
@@ -2004,6 +2028,132 @@ function renderSms() {
 
 function updateSmsDateUI() {
   $('#smsDateLabel').textContent = state.smsDraft ? formatJalaliDateTime(state.smsDraft) : 'انتخاب زمان';
+}
+
+let noteImageBase64 = '';
+
+function openNoteModal(note = null) {
+  const form = $('#noteForm');
+  clearFormErrors(form);
+  state.editingNoteId = note ? note.id : null;
+  state.noteDraft = note ? (note.ai_qa || []) : [];
+  noteImageBase64 = note ? (note.image || '') : '';
+  $('#noteModalTitle').textContent = note ? 'ویرایش یادداشت' : 'یادداشت جدید';
+  $('#noteTitle').value = note ? (note.title || '') : '';
+  $('#noteContent').value = note ? (note.content || '') : '';
+  $('#noteLink').value = note ? (note.link || '') : '';
+  const preview = $('#noteImagePreview');
+  if (noteImageBase64) { preview.src = noteImageBase64; preview.hidden = false; $('#noteImageClear').hidden = false; }
+  else { preview.hidden = true; preview.src = ''; $('#noteImageClear').hidden = true; }
+  $('#noteImageFile').value = '';
+  $('#noteDelete').hidden = !note;
+  $('#noteDelete').disabled = false;
+  const submit = $('#noteSubmit');
+  submit.disabled = false;
+  submit.textContent = 'ذخیره یادداشت';
+  state.saving = false;
+  renderNoteAiHistory();
+  $('#noteAiResult').hidden = true;
+  $('#noteAiStatus').hidden = true;
+  openModal('noteModal');
+}
+
+async function submitNoteForm() {
+  if (state.saving) return;
+  const form = $('#noteForm');
+  clearFormErrors(form);
+  const title = $('#noteTitle').value.trim();
+  const content = $('#noteContent').value.trim();
+  const link = $('#noteLink').value.trim();
+  if (link && !/^https?:\/\//i.test(link)) {
+    showFieldError(form, 'link', 'لینک باید با http:// یا https:// شروع شود.');
+    return;
+  }
+  if (!title && !content && !link && !noteImageBase64) {
+    showFieldError(form, 'link', 'حداقل یکی از عنوان، متن، لینک یا عکس را وارد کنید.');
+    return;
+  }
+  const payload = {
+    title,
+    content,
+    link,
+    image: noteImageBase64,
+    ai_qa: state.noteDraft || [],
+  };
+  const id = state.editingNoteId;
+  const submit = $('#noteSubmit');
+  const query = `?space=${encodeURIComponent(state.activeSpace)}`;
+  state.saving = true;
+  setSaving(submit, true, 'ذخیره یادداشت');
+  try {
+    if (id) await api(`/api/notes/${id}${query}`, { method: 'PATCH', body: payload });
+    else await api(`/api/notes${query}`, { method: 'POST', body: payload });
+    state.saving = false;
+    setSaving(submit, false, 'ذخیره یادداشت');
+    closeModal('noteModal');
+    await loadSpace();
+    showToast(id ? 'یادداشت ویرایش شد.' : 'یادداشت اضافه شد.');
+  } catch (error) {
+    state.saving = false;
+    setSaving(submit, false, 'ذخیره یادداشت');
+    if (error.silent) return;
+    if (error.status === 404 && id) {
+      closeAllModals();
+      await loadSpace();
+      showToast('این یادداشت دیگر وجود ندارد. فهرست به‌روز شد.', { error: true });
+      return;
+    }
+    showToast(error.message || 'ذخیره یادداشت ناموفق بود.', { error: true });
+  }
+}
+
+function renderNotes() {
+  const list = $('#notesList');
+  if (!list) return;
+  const notes = state.notes || [];
+  if (!notes.length) {
+    list.innerHTML = `<div class="empty-state"><p>یادداشتی نیست. با دکمه + یادداشت جدید بسازید.</p></div>`;
+    return;
+  }
+  list.innerHTML = notes.map((n) => `
+    <article class="card note-card" data-note-id="${n.id}">
+      ${n.title ? `<h3 class="note-title">${esc(n.title)}</h3>` : ''}
+      ${n.content ? `<p class="note-content">${esc(n.content)}</p>` : ''}
+      ${n.link ? `<a class="note-link" href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.link)}</a>` : ''}
+      ${n.image ? `<img class="note-image" src="${esc(n.image)}" alt="">` : ''}
+      ${(n.ai_qa && n.ai_qa.length) ? `<div class="note-qa">${n.ai_qa.map((q) => `<div class="qa-item"><div class="qa-q">${esc(q.q || '')}${q.pending ? ' (در انتظار تحلیل)' : ''}</div><div class="qa-a">${esc(q.a || '')}</div></div>`).join('')}</div>` : ''}
+      <div class="card-actions">
+        <button type="button" class="btn btn-ghost btn-small" data-note-edit="${n.id}">ویرایش</button>
+        <button type="button" class="btn btn-danger-text btn-small" data-note-delete="${n.id}">حذف</button>
+      </div>
+    </article>
+  `).join('');
+}
+
+function renderNoteAiHistory() {
+  const el = $('#noteAiHistory');
+  if (!el) return;
+  const qa = state.noteDraft || [];
+  el.innerHTML = qa.map((q) => `<div class="qa-item"><div class="qa-q">${esc(q.q || '')}${q.pending ? ' (در انتظار)' : ''}</div><div class="qa-a">${esc(q.a || '')}</div></div>`).join('');
+}
+
+async function savePendingAiQuestion() {
+  const question = ($('#noteAiQuestion').value || '').trim();
+  if (!question) { showToast('سوال را وارد کنید.', { error: true }); return; }
+  const id = state.editingNoteId;
+  if (!id) { showToast('ابتدا یادداشت را ذخیره کنید.', { error: true }); return; }
+  const qa = (state.noteDraft || []).slice();
+  qa.push({ q: question, a: '', pending: true, at: new Date().toISOString() });
+  state.noteDraft = qa;
+  const query = `?space=${encodeURIComponent(state.activeSpace)}`;
+  try {
+    await api(`/api/notes/${id}${query}`, { method: 'PATCH', body: { ai_qa: qa } });
+    $('#noteAiQuestion').value = '';
+    renderNoteAiHistory();
+    showToast('سوال ذخیره شد. برای تحلیل در چت Buffy بگویید «تحلیل یادداشت‌ها».');
+  } catch (e) {
+    showToast((e && e.message) || 'ذخیره سوال ناموفق بود.', { error: true });
+  }
 }
 
 function openSmsModal(sms = null, presetContactId = null) {
@@ -2892,6 +3042,7 @@ function bindEvents() {
     else if (state.tab === 'reminders') openReminderModal(null);
     else if (state.tab === 'sms') openSmsModal(null);
     else if (state.tab === 'contacts') openContactModal(null);
+    else if (state.tab === 'notes') openNoteModal(null);
   });
   $('#appNoticeClose').addEventListener('click', hideAppNotice);
 
@@ -2919,6 +3070,18 @@ function bindEvents() {
     if (!card) return;
     const contact = state.contacts.find((item) => item.id === Number(card.dataset.contactId));
     if (contact) openContactModal(contact);
+  });
+  $('#notesList').addEventListener('click', (event) => {
+    const editBtn = event.target.closest('[data-note-edit]');
+    if (editBtn) {
+      const note = (state.notes || []).find((item) => item.id === Number(editBtn.dataset.noteEdit));
+      if (note) openNoteModal(note);
+      return;
+    }
+    const delBtn = event.target.closest('[data-note-delete]');
+    if (delBtn) {
+      deleteNote(Number(delBtn.dataset.noteDelete));
+    }
   });
 
   // Tasks filter + search + selects
@@ -3000,6 +3163,40 @@ function bindEvents() {
       deleteReminder(id);
     }
   });
+  $('#noteForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitNoteForm();
+  });
+  $('#noteDelete').addEventListener('click', () => {
+    const id = state.editingNoteId;
+    if (id) {
+      closeModal('noteModal');
+      deleteNote(id);
+    }
+  });
+  $('#noteImageFile').addEventListener('change', (event) => {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    if (file.size > 1_500_000) { showToast('حجم عکس بیش از ۱.۵ مگابایت است.', { error: true }); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      noteImageBase64 = reader.result;
+      const preview = $('#noteImagePreview');
+      preview.src = noteImageBase64;
+      preview.hidden = false;
+      $('#noteImageClear').hidden = false;
+    };
+    reader.readAsDataURL(file);
+  });
+  $('#noteImageClear').addEventListener('click', () => {
+    noteImageBase64 = '';
+    $('#noteImagePreview').hidden = true;
+    $('#noteImagePreview').src = '';
+    $('#noteImageClear').hidden = true;
+    $('#noteImageFile').value = '';
+  });
+  $('#noteAiBtn').addEventListener('click', savePendingAiQuestion);
+  $('#newNoteBtn').addEventListener('click', () => openNoteModal(null));
   $('#reminderDateBtn').addEventListener('click', () => {
     openPicker({
       title: 'زمان یادآور',

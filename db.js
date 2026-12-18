@@ -180,8 +180,24 @@ export async function openDatabase(options = {}) {
     `CREATE INDEX IF NOT EXISTS idx_projects_team ON projects(team_id)`,
     `CREATE INDEX IF NOT EXISTS idx_reminders_owner ON reminders(owner_user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_reminders_team ON reminders(team_id)`,
+    `CREATE TABLE IF NOT EXISTS notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      team_id INTEGER REFERENCES teams(id) ON DELETE CASCADE,
+      title TEXT NOT NULL DEFAULT '',
+      content TEXT NOT NULL DEFAULT '',
+      link TEXT NOT NULL DEFAULT '',
+      image TEXT NOT NULL DEFAULT '',
+      ai_qa TEXT NOT NULL DEFAULT '[]',
+      created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      CHECK ((owner_user_id IS NOT NULL AND team_id IS NULL) OR (owner_user_id IS NULL AND team_id IS NOT NULL))
+    )`,
     `CREATE INDEX IF NOT EXISTS idx_sms_owner ON sms_messages(owner_user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_sms_team ON sms_messages(team_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_notes_owner ON notes(owner_user_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_notes_team ON notes(team_id)`,
   ];
 
   for (const sql of schema) {
