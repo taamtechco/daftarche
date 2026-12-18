@@ -2210,6 +2210,15 @@ function makeApp(db) {
     }),
   );
 
+  // Android app download (APK lives in the mobile/ folder).
+  app.get('/download/daftarche-android.apk', (req, res) => {
+    const apkPath = path.join(__dirname, 'mobile', 'daftarche-android-1.1.0.apk');
+    res.type('application/vnd.android.package-archive');
+    res.download(apkPath, 'daftarche-android-1.1.0.apk', (err) => {
+      if (err && !res.headersSent) res.status(404).type('text/plain').send('فایل برنامه پیدا نشد');
+    });
+  });
+
   app.use(
     express.static(PUBLIC_DIR, {
       setHeaders(res, filePath) {
