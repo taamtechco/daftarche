@@ -207,6 +207,41 @@ async function run() {
     assert.equal(project.data.project.task_done, 1);
   });
 
+  await step('supports cancelled task status without counting it as open or done', async () => {
+    const created = await api('POST', `/api/v1/tasks?${q}`, { title: 'کار لغو شدنی', due_date: '2026-12-26' });
+    assert.equal(created.status, 201);
+    const id = created.data.task.id;
+    const cancelled = await api('PATCH', `/api/v1/tasks/${id}?${q}`, { status: 'cancelled' });
+    assert.equal(cancelled.status, 200);
+    assert.equal(cancelled.data.task.status, 'cancelled');
+    assert.equal(cancelled.data.task.completed, false);
+    assert.equal(cancelled.data.task.completed_at, null);
+    const byStatus = await api('GET', `/api/v1/tasks?${q}&status=cancelled`);
+    assert.equal(byStatus.data.count, 1);
+    assert.equal(byStatus.data.tasks[0].id, id);
+    const open = await api('GET', `/api/v1/tasks?${q}&status=open`);
+    assert.equal(open.data.count, 0);
+    assert.ok(!open.data.tasks.some((task) => task.id === id));
+    const doneList = await api('GET', `/api/v1/tasks?${q}&status=done`);
+    assert.ok(!doneList.data.tasks.some((task) => task.id === id));
+    // The quick complete toggle must not revive or complete a cancelled task.
+    const toggle = await api('PATCH', `/api/v1/tasks/${id}?${q}`, { completed: true });
+    assert.equal(toggle.status, 200);
+    assert.equal(toggle.data.task.status, 'cancelled');
+    assert.equal(toggle.data.task.completed, false);
+    const toggleBack = await api('PATCH', `/api/v1/tasks/${id}?${q}`, { completed: false });
+    assert.equal(toggleBack.data.task.status, 'cancelled');
+    // Changing the status explicitly works again.
+    const reopened = await api('PATCH', `/api/v1/tasks/${id}?${q}`, { status: 'todo' });
+    assert.equal(reopened.data.task.status, 'todo');
+    assert.equal(reopened.data.task.completed, false);
+    assert.equal((await api('GET', `/api/v1/tasks?${q}&status=open`)).data.count, 1);
+    assert.equal((await api('DELETE', `/api/v1/tasks/${id}?${q}`)).status, 200);
+    const bad = await api('PATCH', `/api/v1/tasks/${taskId}?${q}`, { status: 'nope' });
+    assert.equal(bad.status, 400);
+    assert.match(bad.data.fields.status, /cancelled/);
+  });
+
   await step('creates, updates, filters and deletes reminders', async () => {
     const future = new Date(Date.now() + 3600_000).toISOString();
     const bad = await api('POST', `/api/v1/reminders?${q}`, { title: 'بدون زمان' });

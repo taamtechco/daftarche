@@ -134,6 +134,7 @@
           <button type="button" class="chip" data-task-filter="open" aria-pressed="true">باز <span class="chip-count" id="countOpen">۰</span></button>
           <button type="button" class="chip" data-task-filter="all" aria-pressed="false">همه <span class="chip-count" id="countAll">۰</span></button>
           <button type="button" class="chip" data-task-filter="done" aria-pressed="false">انجام‌شده <span class="chip-count" id="countDone">۰</span></button>
+          <button type="button" class="chip" data-task-filter="cancelled" aria-pressed="false">لغو شده <span class="chip-count" id="countCancelled">۰</span></button>
         </div>
 
         <div id="tasksList" class="card-list" aria-live="polite"></div>
@@ -319,6 +320,18 @@
             </div>
           </div>
           <p class="field-error" data-error-for="due_date" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="taskStatus">وضعیت</label>
+          <select id="taskStatus">
+            <option value="todo">برای انجام</option>
+            <option value="in_progress">در حال انجام</option>
+            <option value="waiting">در انتظار</option>
+            <option value="done">انجام‌شده</option>
+            <option value="cancelled">لغو شده</option>
+          </select>
+          <p class="field-error" data-error-for="status" hidden></p>
         </div>
 
         <div class="field">

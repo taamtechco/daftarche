@@ -546,6 +546,10 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _quickToggleTask(TaskItem task) async {
+    if (task.status == 'cancelled') {
+      showAppSnack(context, 'این کار لغو شده است. برای انجام دوباره، وضعیت آن را در ویرایش کار تغییر دهید.');
+      return;
+    }
     final next = task.completed ? 'todo' : 'done';
     try {
       final data = await widget.client.updateTask(_space.key, task.id, {'status': next});
@@ -811,7 +815,7 @@ class HomeTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final today = todayIso();
-    final pendingTasks = tasks.where((t) => !t.completed).toList();
+    final pendingTasks = tasks.where((t) => !t.completed && t.status != 'cancelled').toList();
     final activeProjects = projects.where((p) => p.status == 'active' || p.status == 'planned').toList();
     final upcomingReminders = reminders.where((r) => !r.done && r.remindAt.isAfter(now)).take(4).toList();
     final dueToday = pendingTasks.where((t) => t.dueDate != null && t.dueDate!.compareTo(today) <= 0).toList()
@@ -1152,7 +1156,7 @@ class _TasksTabState extends State<TasksTab> {
   List<TaskItem> _filtered() {
     final q = _norm(_search.text);
     return widget.tasks.where((t) {
-      if (_status == 'open' && t.completed) return false;
+      if (_status == 'open' && (t.completed || t.status == 'cancelled')) return false;
       if (_status == 'done' && !t.completed) return false;
       if (_status != 'all' && _status != 'open' && _status != 'done' && t.status != _status) return false;
       if (_projectId != null && t.projectId != _projectId) return false;
@@ -1281,6 +1285,7 @@ class _TasksTabState extends State<TasksTab> {
               (value: 'in_progress', label: 'در حال انجام'),
               (value: 'waiting', label: 'در انتظار'),
               (value: 'done', label: 'انجام‌شده'),
+              (value: 'cancelled', label: 'لغو شده'),
             ],
           ),
         ),

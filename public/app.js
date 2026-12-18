@@ -736,9 +736,20 @@ function renderContacts() {
    Tasks rendering
    ========================================================================== */
 
+const TASK_STATUS_LABELS = {
+  todo: 'برای انجام',
+  in_progress: 'در حال انجام',
+  waiting: 'در انتظار',
+  done: 'انجام‌شده',
+  cancelled: 'لغو شده',
+};
+
 function taskSortClient(a, b) {
-  if (a.completed !== b.completed) return a.completed ? 1 : -1;
-  if (a.completed) {
+  const aClosed = a.completed || a.status === 'cancelled';
+  const bClosed = b.completed || b.status === 'cancelled';
+  if (aClosed !== bClosed) return aClosed ? 1 : -1;
+  if (aClosed) {
+    if (a.completed !== b.completed) return a.completed ? 1 : -1;
     return String(b.completed_at || '').localeCompare(String(a.completed_at || '')) || b.id - a.id;
   }
   if (a.due_date !== b.due_date) {
@@ -762,11 +773,14 @@ function relativeDueLabel(iso) {
 }
 
 function taskCardHtml(task) {
+  const isCancelled = task.status === 'cancelled';
+  const statusLabel = TASK_STATUS_LABELS[task.status] || task.status || 'برای انجام';
+  const statusChip = `<span class="status-badge status-${esc(task.status || 'todo')}">${esc(statusLabel)}</span>`;
   let dueChip = '';
   if (task.due_date) {
     const diff = daysFromToday(task.due_date);
     let dueClass = '';
-    if (!task.completed) {
+    if (!task.completed && !isCancelled) {
       if (diff < 0) dueClass = 'due-overdue';
       else if (diff === 0) dueClass = 'due-today';
       else if (diff <= 2) dueClass = 'due-soon';
@@ -777,11 +791,14 @@ function taskCardHtml(task) {
     ? `<span class="meta-chip">${icon('user')}مخاطب: ${esc(task.contact_name || 'بدون نام')}</span>`
     : '';
   const assigneeChip = task.assignee ? `<span class="meta-chip">${icon('flag')}مسئول: ${esc(task.assignee)}</span>` : '';
-  return `<article class="task-card${task.completed ? ' is-done' : ''}" data-task-id="${task.id}">
-    <button type="button" class="task-check" data-action="toggle-task" data-task-id="${task.id}" aria-pressed="${task.completed ? 'true' : 'false'}" aria-label="${task.completed ? 'بازگرداندن به حالت باز' : 'علامت‌زدن به عنوان انجام‌شده'}: ${esc(task.title)}">${icon('check')}</button>
+  const checkLabel = isCancelled
+    ? `کار لغو شده: ${esc(task.title)}`
+    : `${task.completed ? 'بازگرداندن به حالت باز' : 'علامت‌زدن به عنوان انجام‌شده'}: ${esc(task.title)}`;
+  return `<article class="task-card${task.completed ? ' is-done' : ''}${isCancelled ? ' is-cancelled' : ''}" data-task-id="${task.id}">
+    <button type="button" class="task-check" data-action="toggle-task" data-task-id="${task.id}" aria-pressed="${task.completed ? 'true' : 'false'}" aria-label="${checkLabel}"${isCancelled ? ' disabled' : ''}>${icon('check')}</button>
     <div class="task-main">
       <button type="button" class="task-title-btn" data-action="edit-task" data-task-id="${task.id}">${esc(task.title)}</button>
-      <div class="task-meta">${dueChip}${contactChip}${assigneeChip}</div>
+      <div class="task-meta">${statusChip}${dueChip}${contactChip}${assigneeChip}</div>
     </div>
     <button type="button" class="task-edit-btn" data-action="edit-task" data-task-id="${task.id}" aria-label="ویرایش کار ${esc(task.title)}">${icon('edit')}</button>
   </article>`;
@@ -805,6 +822,7 @@ function renderTasks() {
       $('#countOpen').textContent = '—';
       $('#countAll').textContent = '—';
       $('#countDone').textContent = '—';
+      $('#countCancelled').textContent = '—';
       list.innerHTML = emptyHtml({
         iconName: 'alert',
         title: 'دریافت کارها ممکن نشد',
@@ -817,24 +835,29 @@ function renderTasks() {
     return;
   }
 
-  const openCount = state.tasks.filter((task) => !task.completed).length;
-  const doneCount = state.tasks.length - openCount;
+  const cancelledCount = state.tasks.filter((task) => task.status === 'cancelled').length;
+  const doneCount = state.tasks.filter((task) => task.completed && task.status !== 'cancelled').length;
+  const openCount = state.tasks.length - doneCount - cancelledCount;
   const space = currentSpace();
   const isTeam = Boolean(space && space.type === 'team');
 
   $('#countOpen').textContent = fa(openCount);
   $('#countAll').textContent = fa(state.tasks.length);
   $('#countDone').textContent = fa(doneCount);
+  $('#countCancelled').textContent = fa(cancelledCount);
   $('#tasksSub').textContent =
     state.tasks.length === 0
       ? 'هنوز کاری ندارید'
       : openCount > 0
-        ? `${fa(openCount)} کار باز${doneCount ? ` · ${fa(doneCount)} انجام‌شده` : ''}`
-        : 'همه کارها انجام شده‌اند';
+        ? `${fa(openCount)} کار باز${doneCount ? ` · ${fa(doneCount)} انجام‌شده` : ''}${cancelledCount ? ` · ${fa(cancelledCount)} لغو شده` : ''}`
+        : doneCount === 0 && cancelledCount > 0
+          ? `${fa(cancelledCount)} کار لغو شده`
+          : 'همه کارها انجام شده‌اند';
 
   let visible = state.tasks;
-  if (state.taskFilter === 'open') visible = state.tasks.filter((task) => !task.completed);
-  else if (state.taskFilter === 'done') visible = state.tasks.filter((task) => task.completed);
+  if (state.taskFilter === 'open') visible = state.tasks.filter((task) => !task.completed && task.status !== 'cancelled');
+  else if (state.taskFilter === 'done') visible = state.tasks.filter((task) => task.completed && task.status !== 'cancelled');
+  else if (state.taskFilter === 'cancelled') visible = state.tasks.filter((task) => task.status === 'cancelled');
 
   if (state.tasks.length === 0) {
     list.innerHTML = emptyHtml({
@@ -863,6 +886,14 @@ function renderTasks() {
         action: 'show-open',
         actionLabel: 'دیدن کارهای باز',
       });
+    } else if (state.taskFilter === 'cancelled') {
+      list.innerHTML = emptyHtml({
+        iconName: 'tasks',
+        title: 'کار لغو شده‌ای ندارید',
+        text: 'برای لغو یک کار، در ویرایش کار وضعیت آن را «لغو شده» بگذارید.',
+        action: 'show-open',
+        actionLabel: 'دیدن کارهای باز',
+      });
     } else {
       list.innerHTML = emptyHtml({
         iconName: 'tasks',
@@ -881,6 +912,10 @@ async function setTaskCompleted(taskId, completed, { fromUndo = false } = {}) {
   if (state.taskBusy.has(taskId)) return;
   const task = state.tasks.find((item) => item.id === taskId);
   if (!task) return;
+  if (task.status === 'cancelled') {
+    showToast('این کار لغو شده است. برای تغییر وضعیت، کار را ویرایش کنید.');
+    return;
+  }
   state.taskBusy.add(taskId);
   const button = $(`.task-check[data-task-id="${taskId}"]`);
   if (button) button.disabled = true;
@@ -1099,6 +1134,10 @@ function openTaskModal(task = null) {
   $('#taskModalTitle').textContent = task ? 'ویرایش کار' : 'کار جدید';
   $('#taskTitle').value = task ? task.title : '';
   $('#taskAssignee').value = task ? task.assignee : '';
+  const statusSelect = $('#taskStatus');
+  const wantedStatus = task && TASK_STATUS_LABELS[task.status] ? task.status : 'todo';
+  statusSelect.value = wantedStatus;
+  if (statusSelect.value !== wantedStatus) statusSelect.value = 'todo';
 
   const select = $('#taskContact');
   const options = ['<option value="">بدون مخاطب</option>'].concat(
@@ -1144,6 +1183,7 @@ async function submitTaskForm() {
     due_date: state.taskDraftDue || null,
     contact_id: contactValue ? Number(contactValue) : null,
     assignee: $('#taskAssignee').value.trim(),
+    status: $('#taskStatus').value || 'todo',
   };
   const id = state.editingTaskId;
   const submit = $('#taskSubmit');
@@ -2017,7 +2057,7 @@ function bindEvents() {
         }
         case 'toggle-task': {
           const task = state.tasks.find((item) => item.id === Number(actionEl.dataset.taskId));
-          if (task) await setTaskCompleted(task.id, !task.completed);
+          if (task && task.status !== 'cancelled') await setTaskCompleted(task.id, !task.completed);
           break;
         }
         case 'clear-search':

@@ -237,9 +237,9 @@ function contactJson(row) {
   };
 }
 
-const TASK_STATUSES = ['todo', 'in_progress', 'waiting', 'done'];
+const TASK_STATUSES = ['todo', 'in_progress', 'waiting', 'done', 'cancelled'];
 const PROJECT_STATUSES = ['planned', 'active', 'on_hold', 'done'];
-const TASK_STATUS_LABELS = { todo: 'برای انجام', in_progress: 'در حال انجام', waiting: 'در انتظار', done: 'انجام‌شده' };
+const TASK_STATUS_LABELS = { todo: 'برای انجام', in_progress: 'در حال انجام', waiting: 'در انتظار', done: 'انجام‌شده', cancelled: 'لغو شده' };
 const PROJECT_STATUS_LABELS = { planned: 'برنامه‌ریزی‌شده', active: 'فعال', on_hold: 'متوقف‌شده', done: 'تمام‌شده' };
 const COLORS = ['#167a63', '#2563eb', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#65a30d', '#db2777'];
 
@@ -860,7 +860,7 @@ function makeApp(db) {
     }
     if (!partial || has('status')) {
       const status = has('status') ? singleLine(body.status) : 'todo';
-      if (!TASK_STATUSES.includes(status)) errors.status = 'وضعیت کار باید todo، in_progress، waiting یا done باشد.';
+      if (!TASK_STATUSES.includes(status)) errors.status = 'وضعیت کار باید todo، in_progress، waiting، done یا cancelled باشد.';
       else out.status = status;
     }
     if (partial && has('completed')) {
@@ -927,7 +927,7 @@ function makeApp(db) {
     const filter = spaceFilter(space, 't');
     const rows = await all(`${TASK_SELECT} WHERE ${filter.sql}`, filter.args);
     let tasks = rows.map(taskJson).sort(taskSort);
-    if (status === 'open') tasks = tasks.filter((task) => task.status !== 'done');
+    if (status === 'open') tasks = tasks.filter((task) => task.status !== 'done' && task.status !== 'cancelled');
     else if (status === 'done') tasks = tasks.filter((task) => task.status === 'done');
     else if (TASK_STATUSES.includes(status)) tasks = tasks.filter((task) => task.status === status);
     if (projectId !== '' && projectId !== undefined && projectId !== null) {
@@ -1005,7 +1005,7 @@ function makeApp(db) {
 
   const PROJECT_SELECT = `SELECT p.*, k.name AS category_name, k.color AS category_color,
             c.name AS contact_name, c.phone AS contact_phone,
-            (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id) AS task_total,
+            (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status != 'cancelled') AS task_total,
             (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status = 'done') AS task_done
        FROM projects p
        LEFT JOIN categories k ON k.id = p.category_id
@@ -1667,7 +1667,7 @@ function makeApp(db) {
     const existingStatus = statusOf(existing);
     let newStatus = existingStatus;
     if (has('status') && values.status) newStatus = values.status;
-    else if (has('completed')) newStatus = values.completed ? 'done' : 'todo';
+    else if (has('completed')) newStatus = existingStatus === 'cancelled' ? 'cancelled' : values.completed ? 'done' : 'todo';
     delete values.status;
     delete values.completed;
 
@@ -2132,7 +2132,7 @@ function makeApp(db) {
         'GET /api/v1/projects/:id?space=personal',
         'PATCH /api/v1/projects/:id?space=personal',
         'DELETE /api/v1/projects/:id?space=personal',
-        'GET /api/v1/tasks?space=personal&status=all|open|done|todo|in_progress|waiting&project_id=&category_id=&tag=&q=',
+        'GET /api/v1/tasks?space=personal&status=all|open|done|todo|in_progress|waiting|cancelled&project_id=&category_id=&tag=&q=',
         'POST /api/v1/tasks?space=personal',
         'GET /api/v1/tasks/:id?space=personal',
         'PATCH /api/v1/tasks/:id?space=personal',

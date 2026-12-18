@@ -195,7 +195,9 @@ class TaskTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDone = task.completed || task.status == 'done';
+    final isCancelled = task.status == 'cancelled';
+    final isDone = !isCancelled && (task.completed || task.status == 'done');
+    final struck = isDone || isCancelled;
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
@@ -203,16 +205,16 @@ class TaskTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Semantics(
-            button: true,
-            label: isDone ? 'بازگرداندن کار' : 'انجام شد',
+            button: !isCancelled,
+            label: isCancelled ? 'کار لغو شده' : (isDone ? 'بازگرداندن کار' : 'انجام شد'),
             child: InkWell(
-              onTap: onToggleDone,
+              onTap: isCancelled ? null : onToggleDone,
               borderRadius: BorderRadius.circular(30),
               child: Padding(
                 padding: const EdgeInsets.all(4),
                 child: Icon(
-                  isDone ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                  color: isDone ? kPrimary : const Color(0xFFA9B8B2),
+                  isCancelled ? Icons.block_rounded : (isDone ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded),
+                  color: isCancelled ? const Color(0xFFA9B0BB) : (isDone ? kPrimary : const Color(0xFFA9B8B2)),
                   size: 26,
                 ),
               ),
@@ -228,8 +230,8 @@ class TaskTile extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
-                    color: isDone ? kMuted : kInk,
-                    decoration: isDone ? TextDecoration.lineThrough : null,
+                    color: struck ? kMuted : kInk,
+                    decoration: struck ? TextDecoration.lineThrough : null,
                     height: 1.6,
                   ),
                 ),
@@ -248,7 +250,7 @@ class TaskTile extends StatelessWidget {
                       _Meta(
                         icon: Icons.event_outlined,
                         text: dueLabel(task.dueDate),
-                        color: (task.dueDate!.compareTo(todayIso()) < 0 && !isDone) ? kDanger : kMuted,
+                        color: (task.dueDate!.compareTo(todayIso()) < 0 && !struck) ? kDanger : kMuted,
                       ),
                     if (task.assignee.isNotEmpty) _Meta(icon: Icons.person_outline_rounded, text: task.assignee),
                     if (task.notifyOnStatusChange) const _Meta(icon: Icons.sms_outlined, text: 'پیامک وضعیت', color: kPrimary),

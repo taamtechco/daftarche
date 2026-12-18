@@ -174,6 +174,8 @@ Color statusColor(String status) {
       return const Color(0xFF7C3AED);
     case 'done':
       return const Color(0xFF167A63);
+    case 'cancelled':
+      return const Color(0xFF8B8F98);
     default:
       return const Color(0xFF64748B);
   }
@@ -199,6 +201,7 @@ const Map<String, String> taskStatusLabels = {
   'in_progress': 'در حال انجام',
   'waiting': 'در انتظار',
   'done': 'انجام‌شده',
+  'cancelled': 'لغو شده',
 };
 
 const Map<String, String> projectStatusLabels = {
