@@ -24,6 +24,10 @@ const ICONS = {
   tasks: '<rect x="4" y="4" width="16" height="16" rx="4.2"/><path d="m8.4 12.1 2.5 2.5 4.8-5.2"/>',
   settings:
     '<path d="M4 7h9M18.5 7H20M4 17h1.5M11 17h9"/><circle cx="15.8" cy="7" r="2.4"/><circle cx="8.2" cy="17" r="2.4"/>',
+  folder: '<path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.2l1.8 2h7a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5Z"/>',
+  alarm: '<circle cx="12" cy="13" r="7.2"/><path d="M12 9.5V13l2.4 1.6M5 4 2.8 6M19 4l2.2 2"/>',
+  sms: '<path d="M4 5.5h16v11H9l-4.5 3.5v-3.5H4Z"/><path d="M8 9.5h8M8 12.5h5"/>',
+  label: '<path d="M3.5 12V5.6A2.1 2.1 0 0 1 5.6 3.5H12L20.5 12 12 20.5Z"/><circle cx="8" cy="8" r="1.3"/>',
   chevronDown: '<path d="m6 9 6 6 6-6"/>',
   chevronLeft: '<path d="m14.5 6-6 6 6 6"/>',
   chevronRight: '<path d="m9.5 6 6 6-6 6"/>',
@@ -139,15 +143,37 @@ const state = {
   activeSpace: 'personal',
   contacts: [],
   tasks: [],
+  categories: [],
+  projects: [],
+  reminders: [],
+  sms: [],
+  smsConfig: null,
   loadedKey: null,
   loadingKey: null,
   loadError: null,
   tab: 'contacts',
   contactQuery: '',
   taskFilter: 'open',
+  taskSearch: '',
+  taskProjectId: '',
+  taskCategoryId: '',
+  taskTag: '',
+  projectFilter: 'open',
+  reminderFilter: 'open',
+  smsFilter: 'all',
   editingContactId: null,
   editingTaskId: null,
   taskDraftDue: null,
+  editingProjectId: null,
+  projectDraftDue: null,
+  editingReminderId: null,
+  reminderDraft: null,
+  editingSmsId: null,
+  smsDraft: null,
+  editingCategoryId: null,
+  categoryKind: 'task',
+  picker: null,
+  notifiedReminders: new Set(),
   calView: { jy: 1404, jm: 1 },
   tokens: [],
   tokensLoaded: false,
@@ -443,10 +469,19 @@ function currentSpace() {
 function resetListFilters() {
   state.contactQuery = '';
   state.taskFilter = 'open';
+  state.taskSearch = '';
+  state.taskProjectId = '';
+  state.taskCategoryId = '';
+  state.taskTag = '';
+  state.projectFilter = 'open';
+  state.reminderFilter = 'open';
+  state.smsFilter = 'all';
   const search = $('#contactSearch');
   if (search) search.value = '';
   const clear = $('#contactSearchClear');
   if (clear) clear.hidden = true;
+  const taskSearch = $('#taskSearch');
+  if (taskSearch) taskSearch.value = '';
 }
 
 /* ==========================================================================
@@ -464,25 +499,37 @@ function updateHeader() {
   btn.title = state.user.name;
 }
 
+const FAB_INFO = {
+  contacts: ['مخاطب جدید', 'افزودن مخاطب جدید'],
+  tasks: ['کار جدید', 'افزودن کار جدید'],
+  projects: ['پروژه جدید', 'افزودن پروژه جدید'],
+  reminders: ['یادآور جدید', 'افزودن یادآور جدید'],
+  sms: ['پیامک جدید', 'نوشتن پیامک جدید'],
+};
+
 function updateFab() {
   const fab = $('#fab');
   if (!fab) return;
-  const hidden = state.tab === 'settings' || $('#appView').hidden;
+  const info = FAB_INFO[state.tab];
+  const hidden = !info || $('#appView').hidden;
   fab.hidden = hidden;
   if (hidden) return;
-  if (state.tab === 'tasks') {
-    $('#fabLabel').textContent = 'کار جدید';
-    $('#fabIcon').innerHTML = icon('plus');
-    fab.setAttribute('aria-label', 'افزودن کار جدید');
-  } else {
-    $('#fabLabel').textContent = 'مخاطب جدید';
-    $('#fabIcon').innerHTML = icon('plus');
-    fab.setAttribute('aria-label', 'افزودن مخاطب جدید');
-  }
+  $('#fabLabel').textContent = info[0];
+  $('#fabIcon').innerHTML = icon('plus');
+  fab.setAttribute('aria-label', info[1]);
 }
 
+const TAB_VIEWS = {
+  contacts: 'view-contacts',
+  tasks: 'view-tasks',
+  projects: 'view-projects',
+  reminders: 'view-reminders',
+  sms: 'view-sms',
+  settings: 'view-settings',
+};
+
 function applyTabUI({ scroll = true } = {}) {
-  const views = { contacts: 'view-contacts', tasks: 'view-tasks', settings: 'view-settings' };
+  const views = TAB_VIEWS;
   for (const [tab, id] of Object.entries(views)) {
     const el = document.getElementById(id);
     if (el) el.hidden = tab !== state.tab;
@@ -498,13 +545,15 @@ function applyTabUI({ scroll = true } = {}) {
 }
 
 function setTab(tab, { scroll = true } = {}) {
-  if (!['contacts', 'tasks', 'settings'].includes(tab)) return;
+  if (!Object.prototype.hasOwnProperty.call(TAB_VIEWS, tab)) return;
   state.tab = tab;
   if (tab !== 'settings') state.newToken = null;
   applyTabUI({ scroll });
   if (tab === 'settings') {
     renderSettingsDynamic();
     loadTokens();
+  } else if (tab === 'reminders') {
+    renderReminders();
   }
 }
 
@@ -583,8 +632,20 @@ function renderLoading() {
   $('#countOpen').textContent = '…';
   $('#countAll').textContent = '…';
   $('#countDone').textContent = '…';
+  $('#countCancelled').textContent = '…';
   updateTaskFilterUI();
   $('#tasksList').innerHTML = Array.from({ length: 3 }, () => '<div class="skeleton-card is-task" aria-hidden="true"></div>').join('');
+  const skeletons = Array.from({ length: 3 }, () => '<div class="skeleton-card" aria-hidden="true"></div>').join('');
+  for (const [sub, list] of [
+    ['#projectsSub', '#projectsList'],
+    ['#remindersSub', '#remindersList'],
+    ['#smsSub', '#smsList'],
+  ]) {
+    const subEl = $(sub);
+    const listEl = $(list);
+    if (subEl) subEl.textContent = 'در حال بارگذاری…';
+    if (listEl) listEl.innerHTML = skeletons;
+  }
 }
 
 async function loadSpace() {
@@ -594,17 +655,34 @@ async function loadSpace() {
   state.loadError = null;
   state.contacts = [];
   state.tasks = [];
+  state.categories = [];
+  state.projects = [];
+  state.reminders = [];
+  state.sms = [];
+  state.smsConfig = null;
   renderLoading();
   try {
     const query = `?space=${encodeURIComponent(key)}`;
-    const [contactsData, tasksData] = await Promise.all([api(`/api/contacts${query}`), api(`/api/tasks${query}`)]);
+    const [contactsData, tasksData, categoriesData, projectsData, remindersData, smsData] = await Promise.all([
+      api(`/api/contacts${query}`),
+      api(`/api/tasks${query}`),
+      api(`/api/categories${query}`),
+      api(`/api/projects${query}`),
+      api(`/api/reminders${query}`),
+      api(`/api/sms${query}`),
+    ]);
     if (state.activeSpace !== key) return;
     state.contacts = contactsData.contacts;
     state.tasks = tasksData.tasks;
+    state.categories = categoriesData.categories;
+    state.projects = projectsData.projects;
+    state.reminders = remindersData.reminders;
+    state.sms = smsData.messages;
+    state.smsConfig = smsData.sms;
     state.loadedKey = key;
     state.loadingKey = null;
-    renderContacts();
-    renderTasks();
+    seedNotifiedReminders();
+    renderAll();
   } catch (error) {
     if (error.silent) return;
     if (state.activeSpace !== key) return;
@@ -613,7 +691,20 @@ async function loadSpace() {
     state.loadError = error.message;
     renderContacts();
     renderTasks();
+    renderProjects();
+    renderReminders();
+    renderSms();
+    renderSettingsDynamic();
   }
+}
+
+function renderAll() {
+  renderContacts();
+  renderTasks();
+  renderProjects();
+  renderReminders();
+  renderSms();
+  renderSettingsDynamic();
 }
 
 async function activateSpace(key) {
@@ -655,12 +746,14 @@ function contactCardHtml(contact) {
   const phone = contact.phone
     ? `<a class="call-btn" href="${esc(telHref(contact.phone))}" aria-label="تماس با ${esc(contact.name)}"><span class="call-icon">${icon('phone')}</span><span class="call-number" dir="ltr">${esc(contact.phone)}</span><span class="call-label">تماس</span></a>`
     : `<span class="no-phone">${icon('phone')} شماره‌ای ثبت نشده</span>`;
+  const smsBtn = `<button type="button" class="icon-btn contact-edit-btn" data-action="sms-contact" data-contact-id="${contact.id}" aria-label="ارسال پیامک به ${esc(contact.name)}" title="پیامک">${icon('sms')}</button>`;
   return `<article class="contact-card" data-contact-id="${contact.id}">
     <div class="contact-top">
       <div class="avatar" style="${avatarStyle(contact.name)}" aria-hidden="true">${esc(initialOf(contact.name))}</div>
       <div class="contact-info">
         <div class="contact-name-row">
           <h3 class="contact-name">${esc(contact.name)}</h3>
+          ${smsBtn}
           <button type="button" class="icon-btn contact-edit-btn" data-action="edit-contact" data-contact-id="${contact.id}" aria-label="ویرایش ${esc(contact.name)}">${icon('edit')}</button>
         </div>
         ${contact.company_role ? `<p class="contact-role">${esc(contact.company_role)}</p>` : ''}
@@ -787,10 +880,20 @@ function taskCardHtml(task) {
     }
     dueChip = `<span class="meta-chip ${dueClass}" title="${esc(formatJalali(task.due_date, { withWeekday: true }))}">${icon('calendar')}${esc(relativeDueLabel(task.due_date))}</span>`;
   }
+  const projectChip = task.project_name
+    ? `<span class="meta-chip">${icon('folder')}${esc(task.project_name)}</span>`
+    : '';
+  const categoryChip = task.category_name
+    ? `<span class="meta-chip"><span class="cat-dot" style="background:${esc(task.category_color || '#167a63')}"></span>${esc(task.category_name)}</span>`
+    : '';
   const contactChip = task.contact_id
     ? `<span class="meta-chip">${icon('user')}مخاطب: ${esc(task.contact_name || 'بدون نام')}</span>`
     : '';
   const assigneeChip = task.assignee ? `<span class="meta-chip">${icon('flag')}مسئول: ${esc(task.assignee)}</span>` : '';
+  const smsChip = task.notify_on_status_change ? `<span class="meta-chip sms-chip">${icon('sms')}پیامک وضعیت</span>` : '';
+  const tagsRow = task.tags && task.tags.length
+    ? `<div class="tag-row">${task.tags.map((tag) => `<span class="tag">${esc(tag)}</span>`).join('')}</div>`
+    : '';
   const checkLabel = isCancelled
     ? `کار لغو شده: ${esc(task.title)}`
     : `${task.completed ? 'بازگرداندن به حالت باز' : 'علامت‌زدن به عنوان انجام‌شده'}: ${esc(task.title)}`;
@@ -798,10 +901,37 @@ function taskCardHtml(task) {
     <button type="button" class="task-check" data-action="toggle-task" data-task-id="${task.id}" aria-pressed="${task.completed ? 'true' : 'false'}" aria-label="${checkLabel}"${isCancelled ? ' disabled' : ''}>${icon('check')}</button>
     <div class="task-main">
       <button type="button" class="task-title-btn" data-action="edit-task" data-task-id="${task.id}">${esc(task.title)}</button>
-      <div class="task-meta">${statusChip}${dueChip}${contactChip}${assigneeChip}</div>
+      <div class="task-meta">${statusChip}${projectChip}${categoryChip}${dueChip}${contactChip}${assigneeChip}${smsChip}</div>
+      ${tagsRow}
     </div>
     <button type="button" class="task-edit-btn" data-action="edit-task" data-task-id="${task.id}" aria-label="ویرایش کار ${esc(task.title)}">${icon('edit')}</button>
   </article>`;
+}
+
+function updateTaskFilterSelects() {
+  const projectSel = $('#taskFilterProject');
+  const categorySel = $('#taskFilterCategory');
+  const tagSel = $('#taskFilterTag');
+  if (!projectSel || !categorySel || !tagSel) return;
+  projectSel.innerHTML = ['<option value="">همه پروژه‌ها</option>']
+    .concat(state.projects.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`))
+    .join('');
+  if (!state.projects.some((p) => String(p.id) === String(state.taskProjectId))) state.taskProjectId = '';
+  projectSel.value = state.taskProjectId;
+
+  const taskCats = state.categories.filter((c) => c.kind === 'task');
+  categorySel.innerHTML = ['<option value="">همه دسته‌بندی‌ها</option>']
+    .concat(taskCats.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`))
+    .join('');
+  if (!taskCats.some((c) => String(c.id) === String(state.taskCategoryId))) state.taskCategoryId = '';
+  categorySel.value = state.taskCategoryId;
+
+  const tags = [...new Set(state.tasks.flatMap((t) => t.tags || []))].sort((a, b) => a.localeCompare(b, 'fa'));
+  tagSel.innerHTML = ['<option value="">همه برچسب‌ها</option>']
+    .concat(tags.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`))
+    .join('');
+  if (!tags.includes(state.taskTag)) state.taskTag = '';
+  tagSel.value = state.taskTag;
 }
 
 function updateTaskFilterUI() {
@@ -854,10 +984,24 @@ function renderTasks() {
           ? `${fa(cancelledCount)} کار لغو شده`
           : 'همه کارها انجام شده‌اند';
 
+  updateTaskFilterSelects();
+
   let visible = state.tasks;
-  if (state.taskFilter === 'open') visible = state.tasks.filter((task) => !task.completed && task.status !== 'cancelled');
-  else if (state.taskFilter === 'done') visible = state.tasks.filter((task) => task.completed && task.status !== 'cancelled');
-  else if (state.taskFilter === 'cancelled') visible = state.tasks.filter((task) => task.status === 'cancelled');
+  if (state.taskFilter === 'open') visible = visible.filter((task) => !task.completed && task.status !== 'cancelled');
+  else if (state.taskFilter === 'done') visible = visible.filter((task) => task.completed && task.status !== 'cancelled');
+  else if (state.taskFilter === 'cancelled') visible = visible.filter((task) => task.status === 'cancelled');
+  else if (['todo', 'in_progress', 'waiting'].includes(state.taskFilter)) {
+    visible = visible.filter((task) => task.status === state.taskFilter);
+  }
+  if (state.taskProjectId) visible = visible.filter((task) => String(task.project_id) === String(state.taskProjectId));
+  if (state.taskCategoryId) visible = visible.filter((task) => String(task.category_id) === String(state.taskCategoryId));
+  if (state.taskTag) visible = visible.filter((task) => (task.tags || []).some((tag) => tag.toLowerCase() === state.taskTag.toLowerCase()));
+  const needle = normSearch(state.taskSearch);
+  if (needle) {
+    visible = visible.filter((task) =>
+      normSearch([task.title, task.assignee, task.contact_name || '', task.project_name || '', task.category_name || '', (task.tags || []).join(' ')].join(' ')).includes(needle),
+    );
+  }
 
   if (state.tasks.length === 0) {
     list.innerHTML = emptyHtml({
@@ -894,11 +1038,19 @@ function renderTasks() {
         action: 'show-open',
         actionLabel: 'دیدن کارهای باز',
       });
-    } else {
+    } else if (state.taskFilter !== 'all') {
       list.innerHTML = emptyHtml({
         iconName: 'tasks',
-        title: 'کاری در این بخش نیست',
-        text: 'کار تازه‌ای اضافه کنید.',
+        title: 'کاری در این وضعیت نیست',
+        text: 'کار تازه‌ای اضافه کنید یا فیلتر را عوض کنید.',
+        action: 'add-task',
+        actionLabel: 'افزودن کار',
+      });
+    } else {
+      list.innerHTML = emptyHtml({
+        iconName: 'search',
+        title: 'کاری با این فیلترها پیدا نشد',
+        text: 'عبارت جست‌وجو یا فیلترها را تغییر دهید.',
         action: 'add-task',
         actionLabel: 'افزودن کار',
       });
@@ -1151,6 +1303,24 @@ function openTaskModal(task = null) {
   select.value = wanted;
   if (select.value !== wanted) select.value = '';
 
+  const projectSelect = $('#taskProject');
+  projectSelect.innerHTML = ['<option value="">بدون پروژه</option>']
+    .concat(state.projects.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`))
+    .join('');
+  projectSelect.value = task && task.project_id ? String(task.project_id) : '';
+  if (projectSelect.value !== (task && task.project_id ? String(task.project_id) : '')) projectSelect.value = '';
+
+  const categorySelect = $('#taskCategory');
+  categorySelect.innerHTML = ['<option value="">بدون دسته‌بندی</option>']
+    .concat(state.categories.filter((c) => c.kind === 'task').map((c) => `<option value="${c.id}">${esc(c.name)}</option>`))
+    .join('');
+  categorySelect.value = task && task.category_id ? String(task.category_id) : '';
+  if (categorySelect.value !== (task && task.category_id ? String(task.category_id) : '')) categorySelect.value = '';
+
+  $('#taskTags').value = task && task.tags ? task.tags.join('، ') : '';
+  $('#taskNotify').checked = Boolean(task && task.notify_on_status_change);
+  $('#taskSmsTemplate').value = task ? task.status_sms_template || '' : '';
+
   $('#taskDelete').hidden = !task;
   $('#taskDelete').disabled = false;
   const submit = $('#taskSubmit');
@@ -1178,12 +1348,19 @@ async function submitTaskForm() {
     return;
   }
   const contactValue = $('#taskContact').value;
+  const projectValue = $('#taskProject') ? $('#taskProject').value : '';
+  const categoryValue = $('#taskCategory') ? $('#taskCategory').value : '';
   const payload = {
     title,
     due_date: state.taskDraftDue || null,
     contact_id: contactValue ? Number(contactValue) : null,
     assignee: $('#taskAssignee').value.trim(),
     status: $('#taskStatus').value || 'todo',
+    project_id: projectValue ? Number(projectValue) : null,
+    category_id: categoryValue ? Number(categoryValue) : null,
+    tags: $('#taskTags').value.split(/[,،]/).map((tag) => tag.trim()).filter(Boolean),
+    notify_on_status_change: $('#taskNotify').checked,
+    status_sms_template: $('#taskSmsTemplate').value.trim(),
   };
   const id = state.editingTaskId;
   const submit = $('#taskSubmit');
@@ -1238,6 +1415,790 @@ async function deleteTask() {
       return;
     }
     showFormError($('#taskForm'), error);
+  }
+}
+
+/* ==========================================================================
+   Shared Jalali date/time picker
+   ========================================================================== */
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function formatTime(hour, minute) {
+  return `${fa(pad2(hour))}:${fa(pad2(minute))}`;
+}
+
+function formatJalaliDateTime(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${formatJalali(toIsoDate(date), { withWeekday: true })}، ساعت ${formatTime(date.getHours(), date.getMinutes())}`;
+}
+
+function openPicker({ title, iso = null, withTime = false, allowClear = false, onDone }) {
+  let when = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(when.getTime())) when = new Date();
+  if (!withTime && iso && /^\d{4}-\d{2}-\d{2}$/.test(iso)) when = parseIsoDate(iso);
+  const j = toJalaali(when);
+  state.picker = {
+    title,
+    withTime,
+    allowClear,
+    selectedIso: iso ? toIsoDate(when) : allowClear ? null : todayIso(),
+    hour: withTime ? when.getHours() : 0,
+    minute: withTime ? when.getMinutes() : 0,
+    view: { jy: j.jy, jm: j.jm },
+    onDone,
+  };
+  $('#pickerTitle').textContent = title;
+  $('#pickerTimeRow').hidden = !withTime;
+  $('#pickerClear').hidden = !allowClear;
+  const hourSel = $('#pickerHour');
+  const minSel = $('#pickerMinute');
+  if (withTime) {
+    hourSel.innerHTML = Array.from({ length: 24 }, (_, i) => `<option value="${i}">${fa(pad2(i))}</option>`).join('');
+    minSel.innerHTML = Array.from({ length: 60 }, (_, i) => `<option value="${i}">${fa(pad2(i))}</option>`).join('');
+    hourSel.value = String(state.picker.hour);
+    minSel.value = String(state.picker.minute);
+  }
+  renderPicker();
+  openModal('pickerModal');
+}
+
+function renderPicker() {
+  const p = state.picker;
+  if (!p) return;
+  const { jy, jm } = p.view;
+  $('#pickerMonth').textContent = `${JA_MONTHS[jm - 1]} ${fa(jy)}`;
+  const first = fromJalaali(jy, jm, 1);
+  const lead = (first.getDay() + 1) % 7;
+  const length = jalaliMonthLength(jy, jm);
+  const today = toJalaali(new Date());
+  const selected = p.selectedIso ? toJalaali(parseIsoDate(p.selectedIso)) : null;
+  let html = '';
+  for (let i = 0; i < lead; i += 1) html += '<span class="cal-day is-empty" aria-hidden="true"></span>';
+  for (let day = 1; day <= length; day += 1) {
+    const column = (lead + day - 1) % 7;
+    const isToday = today.jy === jy && today.jm === jm && today.jd === day;
+    const isSelected = Boolean(selected && selected.jy === jy && selected.jm === jm && selected.jd === day);
+    const iso = toIsoDate(fromJalaali(jy, jm, day));
+    html += `<button type="button" class="cal-day${isToday ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}${column === 6 ? ' is-friday' : ''}" data-picker-day="${day}" aria-pressed="${isSelected}">${fa(day)}</button>`;
+  }
+  $('#pickerGrid').innerHTML = html;
+}
+
+function changePickerMonth(delta) {
+  const p = state.picker;
+  if (!p) return;
+  let { jy, jm } = p.view;
+  jm += delta;
+  if (jm < 1) {
+    jm = 12;
+    jy -= 1;
+  } else if (jm > 12) {
+    jm = 1;
+    jy += 1;
+  }
+  p.view = { jy, jm };
+  renderPicker();
+}
+
+/* ==========================================================================
+   Projects
+   ========================================================================== */
+
+const PROJECT_STATUS_LABELS = { planned: 'برنامه‌ریزی‌شده', active: 'فعال', on_hold: 'متوقف‌شده', done: 'تمام‌شده' };
+const SMS_STATUS_LABELS = { scheduled: 'زمان‌بندی‌شده', sent: 'ارسال‌شده', failed: 'ناموفق', canceled: 'لغو‌شده' };
+
+function updateProjectDueUI() {
+  const label = $('#projectDueLabel');
+  if (!label) return;
+  if (state.projectDraftDue) {
+    label.textContent = formatJalali(state.projectDraftDue, { withWeekday: true });
+    $('#projectDueBtn').classList.add('has-value');
+  } else {
+    label.textContent = 'بدون تاریخ';
+    $('#projectDueBtn').classList.remove('has-value');
+  }
+}
+
+function projectCardHtml(project) {
+  const doneCount = Number(project.task_done || 0);
+  const total = Number(project.task_total || 0);
+  const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+  const statusLabel = PROJECT_STATUS_LABELS[project.status] || project.status;
+  const categoryChip = project.category_name
+    ? `<span class="meta-chip"><span class="cat-dot" style="background:${esc(project.category_color || '#167a63')}"></span>${esc(project.category_name)}</span>`
+    : '';
+  const dueChip = project.due_date
+    ? `<span class="meta-chip" title="${esc(formatJalali(project.due_date, { withWeekday: true }))}">${icon('calendar')}${esc(formatJalali(project.due_date))}</span>`
+    : '';
+  const contactChip = project.contact_id
+    ? `<span class="meta-chip">${icon('user')}${esc(project.contact_name || 'بدون نام')}</span>`
+    : '';
+  const tagsRow = project.tags && project.tags.length
+    ? `<div class="tag-row">${project.tags.map((tag) => `<span class="tag">${esc(tag)}</span>`).join('')}</div>`
+    : '';
+  const desc = project.description ? `<p class="item-desc">${esc(project.description)}</p>` : '';
+  return `<article class="item-card" data-project-id="${project.id}">
+    <div class="item-main">
+      <button type="button" class="item-title" data-action="edit-project" data-project-id="${project.id}">${esc(project.name)}</button>
+      ${desc}
+      <div class="task-meta"><span class="status-badge status-${esc(project.status)}">${esc(statusLabel)}</span>${categoryChip}${dueChip}${contactChip}</div>
+      ${tagsRow}
+      <div class="progress-line"><div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div><span>${fa(doneCount)} از ${fa(total)} کار</span></div>
+    </div>
+    <button type="button" class="task-edit-btn" data-action="edit-project" data-project-id="${project.id}" aria-label="ویرایش پروژه ${esc(project.name)}">${icon('edit')}</button>
+  </article>`;
+}
+
+function renderProjects() {
+  const list = $('#projectsList');
+  if (!list) return;
+  $$('#projectFilters [data-project-filter]').forEach((btn) => {
+    const active = btn.dataset.projectFilter === state.projectFilter;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  if (state.loadedKey !== state.activeSpace) {
+    if (state.loadError) {
+      $('#projectsSub').textContent = '—';
+      list.innerHTML = emptyHtml({ iconName: 'alert', title: 'دریافت پروژه‌ها ممکن نشد', text: state.loadError, action: 'retry-load', actionLabel: 'تلاش دوباره', error: true });
+    }
+    return;
+  }
+  const projects = state.projects;
+  const openCount = projects.filter((p) => p.status !== 'done').length;
+  const doneCount = projects.length - openCount;
+  $('#projectCountOpen').textContent = fa(openCount);
+  $('#projectCountAll').textContent = fa(projects.length);
+  $('#projectsSub').textContent = projects.length === 0 ? 'هنوز پروژه‌ای ندارید' : `${fa(openCount)} پروژه باز${doneCount ? ` · ${fa(doneCount)} تمام‌شده` : ''}`;
+  let visible = projects;
+  if (state.projectFilter === 'open') visible = projects.filter((p) => p.status !== 'done');
+  else if (state.projectFilter !== 'all') visible = projects.filter((p) => p.status === state.projectFilter);
+  if (projects.length === 0) {
+    list.innerHTML = emptyHtml({ iconName: 'folder', title: 'هنوز پروژه‌ای ندارید', text: 'پروژه بسازید و کارها را زیر آن جمع کنید.', action: 'add-project', actionLabel: 'افزودن اولین پروژه' });
+  } else if (visible.length === 0) {
+    list.innerHTML = emptyHtml({ iconName: 'folder', title: 'پروژه‌ای در این بخش نیست', text: 'پروژه تازه‌ای اضافه کنید یا فیلتر را عوض کنید.', action: 'add-project', actionLabel: 'افزودن پروژه' });
+  } else {
+    list.innerHTML = visible.map(projectCardHtml).join('');
+  }
+}
+
+function fillContactSelect(select, contacts, wanted) {
+  select.innerHTML = ['<option value="">بدون مخاطب</option>']
+    .concat(contacts.map((c) => `<option value="${c.id}">${esc(c.name)}${c.company_role ? ` — ${esc(c.company_role)}` : ''}</option>`))
+    .join('');
+  select.value = wanted ? String(wanted) : '';
+  if (select.value !== (wanted ? String(wanted) : '')) select.value = '';
+}
+
+function openProjectModal(project = null) {
+  const form = $('#projectForm');
+  clearFormErrors(form);
+  state.editingProjectId = project ? project.id : null;
+  state.projectDraftDue = project && project.due_date ? project.due_date : null;
+  $('#projectModalTitle').textContent = project ? 'ویرایش پروژه' : 'پروژه جدید';
+  $('#projectName').value = project ? project.name : '';
+  $('#projectDescription').value = project ? project.description : '';
+  const statusSel = $('#projectStatus');
+  statusSel.value = project && PROJECT_STATUS_LABELS[project.status] ? project.status : 'planned';
+  const catSel = $('#projectCategory');
+  catSel.innerHTML = ['<option value="">بدون دسته‌بندی</option>']
+    .concat(state.categories.filter((c) => c.kind === 'project').map((c) => `<option value="${c.id}">${esc(c.name)}</option>`))
+    .join('');
+  catSel.value = project && project.category_id ? String(project.category_id) : '';
+  if (catSel.value !== (project && project.category_id ? String(project.category_id) : '')) catSel.value = '';
+  fillContactSelect($('#projectContact'), state.contacts, project ? project.contact_id : null);
+  $('#projectTags').value = project && project.tags ? project.tags.join('، ') : '';
+  $('#projectDelete').hidden = !project;
+  $('#projectDelete').disabled = false;
+  const submit = $('#projectSubmit');
+  submit.disabled = false;
+  submit.textContent = 'ذخیره پروژه';
+  state.saving = false;
+  updateProjectDueUI();
+  openModal('projectModal');
+  if (!project) {
+    window.setTimeout(() => {
+      if (!$('#projectModal').hidden) $('#projectName').focus();
+    }, 140);
+  }
+}
+
+async function submitProjectForm() {
+  if (state.saving) return;
+  const form = $('#projectForm');
+  clearFormErrors(form);
+  const name = $('#projectName').value.trim();
+  if (!name) {
+    showFieldError(form, 'name', 'نام پروژه را وارد کنید.');
+    $('#projectName').focus();
+    return;
+  }
+  const categoryValue = $('#projectCategory').value;
+  const contactValue = $('#projectContact').value;
+  const payload = {
+    name,
+    description: $('#projectDescription').value.trim(),
+    status: $('#projectStatus').value || 'planned',
+    category_id: categoryValue ? Number(categoryValue) : null,
+    due_date: state.projectDraftDue || null,
+    contact_id: contactValue ? Number(contactValue) : null,
+    tags: $('#projectTags').value.split(/[,،]/).map((tag) => tag.trim()).filter(Boolean),
+  };
+  const id = state.editingProjectId;
+  const submit = $('#projectSubmit');
+  const query = `?space=${encodeURIComponent(state.activeSpace)}`;
+  state.saving = true;
+  setSaving(submit, true, 'ذخیره پروژه');
+  try {
+    if (id) await api(`/api/projects/${id}${query}`, { method: 'PATCH', body: payload });
+    else await api(`/api/projects${query}`, { method: 'POST', body: payload });
+    state.saving = false;
+    setSaving(submit, false, 'ذخیره پروژه');
+    closeModal('projectModal');
+    await loadSpace();
+    showToast(id ? 'پروژه ویرایش شد.' : 'پروژه اضافه شد.');
+  } catch (error) {
+    state.saving = false;
+    setSaving(submit, false, 'ذخیره پروژه');
+    if (error.silent) return;
+    if (error.status === 404 && id) {
+      closeAllModals();
+      await loadSpace();
+      showToast('این پروژه دیگر وجود ندارد. فهرست به‌روز شد.', { error: true });
+      return;
+    }
+    showFormError(form, error);
+  }
+}
+
+async function deleteProject() {
+  const id = state.editingProjectId;
+  if (!id || state.saving) return;
+  if (!window.confirm('این پروژه حذف شود؟ کارهای آن باقی می‌مانند.')) return;
+  const button = $('#projectDelete');
+  state.saving = true;
+  button.disabled = true;
+  try {
+    await api(`/api/projects/${id}?space=${encodeURIComponent(state.activeSpace)}`, { method: 'DELETE' });
+    state.saving = false;
+    button.disabled = false;
+    closeModal('projectModal');
+    await loadSpace();
+    showToast('پروژه حذف شد.');
+  } catch (error) {
+    state.saving = false;
+    button.disabled = false;
+    if (error.silent) return;
+    showFormError($('#projectForm'), error);
+  }
+}
+
+/* ==========================================================================
+   Reminders
+   ========================================================================== */
+
+function seedNotifiedReminders() {
+  const now = Date.now();
+  for (const reminder of state.reminders) {
+    if (reminder.done || new Date(reminder.remind_at).getTime() <= now) state.notifiedReminders.add(reminder.id);
+  }
+}
+
+function updateNotifyButton() {
+  const btn = $('#enableNotifyBtn');
+  if (!btn) return;
+  if (!('Notification' in window)) {
+    btn.hidden = true;
+    return;
+  }
+  btn.hidden = false;
+  if (Notification.permission === 'granted') {
+    btn.textContent = 'اعلان مرورگر فعال است';
+    btn.disabled = true;
+  } else if (Notification.permission === 'denied') {
+    btn.textContent = 'اعلان مرورگر مسدود است';
+    btn.disabled = true;
+  } else {
+    btn.textContent = 'اعلان مرورگر';
+    btn.disabled = false;
+  }
+}
+
+async function requestNotificationPermission() {
+  if (!('Notification' in window)) {
+    showToast('این مرورگر اعلان نمایش نمی‌دهد.', { error: true });
+    return;
+  }
+  try {
+    const result = await Notification.requestPermission();
+    if (result === 'granted') showToast('اعلان مرورگر فعال شد.');
+    else if (result === 'denied') showToast('اعلان مرورگر مسدود شد. از تنظیمات مرورگر می‌توانید اجازه دهید.', { error: true });
+  } catch {
+    /* ignore */
+  }
+  updateNotifyButton();
+}
+
+function checkDueReminders() {
+  const now = Date.now();
+  let changed = false;
+  for (const reminder of state.reminders) {
+    if (reminder.done || state.notifiedReminders.has(reminder.id)) continue;
+    const when = new Date(reminder.remind_at).getTime();
+    if (Number.isNaN(when) || when > now) continue;
+    state.notifiedReminders.add(reminder.id);
+    changed = true;
+    const body = reminder.note ? reminder.note : 'زمان یادآور رسید.';
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(`⏰ ${reminder.title}`, { body });
+      } else {
+        showToast(`⏰ ${reminder.title}: ${body}`, { duration: 6000 });
+      }
+    } catch {
+      showToast(`⏰ ${reminder.title}`, { duration: 6000 });
+    }
+    announce(`یادآور ${reminder.title}`);
+  }
+  if (changed) renderReminders();
+}
+
+function reminderCardHtml(reminder) {
+  const space = currentSpace();
+  const when = new Date(reminder.remind_at).getTime();
+  const overdue = !reminder.done && when < Date.now();
+  const team = Boolean(space && space.type === 'team');
+  const onlyMeChip = team ? `<span class="status-badge status-${reminder.only_me ? 'muted' : 'active'}">${reminder.only_me ? 'فقط خودم' : 'همه تیم'}</span>` : '';
+  const overdueChip = overdue ? '<span class="status-badge status-failed">گذشته</span>' : '';
+  const by = team && !reminder.only_me && reminder.created_by_name ? `<p class="helper">ثبت‌شده توسط ${esc(reminder.created_by_name)}</p>` : '';
+  const note = reminder.note ? `<p class="item-desc">${esc(reminder.note)}</p>` : '';
+  return `<article class="item-card${reminder.done ? ' is-done' : ''}${overdue ? ' is-overdue' : ''}" data-reminder-id="${reminder.id}">
+    <button type="button" class="toggle-dot${overdue ? ' is-overdue' : ''}" data-action="toggle-reminder" data-reminder-id="${reminder.id}" aria-pressed="${reminder.done ? 'true' : 'false'}" aria-label="${reminder.done ? 'بازگرداندن یادآور به حالت پیش‌رو' : 'علامت‌زدن یادآور به عنوان انجام‌شده'}: ${esc(reminder.title)}">${icon(reminder.done ? 'check' : 'alarm')}</button>
+    <div class="item-main">
+      <button type="button" class="item-title" data-action="edit-reminder" data-reminder-id="${reminder.id}">${esc(reminder.title)}</button>
+      ${note}
+      <div class="task-meta"><span class="meta-chip" style="${overdue ? 'background:var(--danger-soft);color:var(--danger)' : ''}">${icon('alarm')}${esc(formatJalaliDateTime(reminder.remind_at))}</span>${overdueChip}${onlyMeChip}</div>
+      ${by}
+    </div>
+    <button type="button" class="task-edit-btn" data-action="delete-reminder" data-reminder-id="${reminder.id}" aria-label="حذف یادآور ${esc(reminder.title)}">${icon('trash')}</button>
+  </article>`;
+}
+
+function renderReminders() {
+  const list = $('#remindersList');
+  if (!list) return;
+  updateNotifyButton();
+  $$('#reminderFilters [data-reminder-filter]').forEach((btn) => {
+    const active = btn.dataset.reminderFilter === state.reminderFilter;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  if (state.loadedKey !== state.activeSpace) {
+    if (state.loadError) {
+      $('#remindersSub').textContent = '—';
+      list.innerHTML = emptyHtml({ iconName: 'alert', title: 'دریافت یادآورها ممکن نشد', text: state.loadError, action: 'retry-load', actionLabel: 'تلاش دوباره', error: true });
+    }
+    return;
+  }
+  const reminders = state.reminders;
+  const pending = reminders.filter((r) => !r.done);
+  $('#reminderCountOpen').textContent = fa(pending.length);
+  $('#reminderCountAll').textContent = fa(reminders.length);
+  $('#reminderCountDone').textContent = fa(reminders.length - pending.length);
+  $('#remindersSub').textContent = reminders.length === 0 ? 'هنوز یادآوری ندارید' : `${fa(pending.length)} یادآور پیش‌رو`;
+  let visible = reminders;
+  if (state.reminderFilter === 'open') visible = pending;
+  else if (state.reminderFilter === 'done') visible = reminders.filter((r) => r.done);
+  if (reminders.length === 0) {
+    list.innerHTML = emptyHtml({ iconName: 'alarm', title: 'هنوز یادآوری ندارید', text: 'یادآور بسازید تا در زمان مقرر به شما اطلاع بدهد.', action: 'add-reminder', actionLabel: 'افزودن اولین یادآور' });
+  } else if (visible.length === 0) {
+    list.innerHTML = emptyHtml({ iconName: 'alarm', title: 'یادآوری در این بخش نیست', text: 'یادآور تازه‌ای اضافه کنید یا فیلتر را عوض کنید.', action: 'add-reminder', actionLabel: 'افزودن یادآور' });
+  } else {
+    list.innerHTML = visible.map(reminderCardHtml).join('');
+  }
+}
+
+function updateReminderDateUI() {
+  $('#reminderDateLabel').textContent = state.reminderDraft ? formatJalaliDateTime(state.reminderDraft) : 'انتخاب زمان';
+}
+
+function openReminderModal(reminder = null) {
+  const form = $('#reminderForm');
+  clearFormErrors(form);
+  const space = currentSpace();
+  const isTeam = Boolean(space && space.type === 'team');
+  state.editingReminderId = reminder ? reminder.id : null;
+  state.reminderDraft = reminder ? reminder.remind_at : new Date(Date.now() + 3600_000).toISOString();
+  $('#reminderModalTitle').textContent = reminder ? 'ویرایش یادآور' : 'یادآور جدید';
+  $('#reminderTitle').value = reminder ? reminder.title : '';
+  $('#reminderNote').value = reminder ? reminder.note : '';
+  $('#reminderOnlyMeField').hidden = !isTeam;
+  $('#reminderOnlyMe').checked = reminder ? Boolean(reminder.only_me) : false;
+  $('#reminderDelete').hidden = !reminder;
+  $('#reminderDelete').disabled = false;
+  const submit = $('#reminderSubmit');
+  submit.disabled = false;
+  submit.textContent = 'ذخیره یادآور';
+  state.saving = false;
+  updateReminderDateUI();
+  openModal('reminderModal');
+  if (!reminder) {
+    window.setTimeout(() => {
+      if (!$('#reminderModal').hidden) $('#reminderTitle').focus();
+    }, 140);
+  }
+}
+
+async function submitReminderForm() {
+  if (state.saving) return;
+  const form = $('#reminderForm');
+  clearFormErrors(form);
+  const title = $('#reminderTitle').value.trim();
+  if (!title) {
+    showFieldError(form, 'title', 'عنوان یادآور را وارد کنید.');
+    $('#reminderTitle').focus();
+    return;
+  }
+  if (!state.reminderDraft) {
+    showFieldError(form, 'remind_at', 'زمان یادآور را انتخاب کنید.');
+    return;
+  }
+  const space = currentSpace();
+  const isTeam = Boolean(space && space.type === 'team');
+  const payload = {
+    title,
+    note: $('#reminderNote').value.trim(),
+    remind_at: state.reminderDraft,
+    only_me: isTeam ? $('#reminderOnlyMe').checked : true,
+  };
+  const id = state.editingReminderId;
+  const submit = $('#reminderSubmit');
+  const query = `?space=${encodeURIComponent(state.activeSpace)}`;
+  state.saving = true;
+  setSaving(submit, true, 'ذخیره یادآور');
+  try {
+    if (id) await api(`/api/reminders/${id}${query}`, { method: 'PATCH', body: payload });
+    else await api(`/api/reminders${query}`, { method: 'POST', body: payload });
+    state.saving = false;
+    setSaving(submit, false, 'ذخیره یادآور');
+    closeModal('reminderModal');
+    await loadSpace();
+    showToast(id ? 'یادآور ویرایش شد.' : 'یادآور اضافه شد.');
+  } catch (error) {
+    state.saving = false;
+    setSaving(submit, false, 'ذخیره یادآور');
+    if (error.silent) return;
+    if (error.status === 404 && id) {
+      closeAllModals();
+      await loadSpace();
+      showToast('این یادآور دیگر وجود ندارد. فهرست به‌روز شد.', { error: true });
+      return;
+    }
+    showFormError(form, error);
+  }
+}
+
+async function deleteReminder(id) {
+  const reminder = state.reminders.find((item) => item.id === id);
+  if (!reminder) return;
+  if (!window.confirm(`یادآور «${reminder.title}» حذف شود؟`)) return;
+  try {
+    await api(`/api/reminders/${id}?space=${encodeURIComponent(state.activeSpace)}`, { method: 'DELETE' });
+    await loadSpace();
+    showToast('یادآور حذف شد.');
+  } catch (error) {
+    if (!error.silent) showToast(errorSentence(error.message), { error: true });
+  }
+}
+
+async function toggleReminder(id) {
+  const reminder = state.reminders.find((item) => item.id === id);
+  if (!reminder) return;
+  try {
+    const data = await api(`/api/reminders/${id}?space=${encodeURIComponent(state.activeSpace)}`, {
+      method: 'PATCH',
+      body: { done: !reminder.done },
+    });
+    const index = state.reminders.findIndex((item) => item.id === id);
+    if (index >= 0) state.reminders[index] = data.reminder;
+    renderReminders();
+    showToast(data.reminder.done ? 'یادآور انجام شد.' : 'یادآور به حالت پیش‌رو برگشت.');
+  } catch (error) {
+    if (!error.silent) showToast(errorSentence(error.message), { error: true });
+  }
+}
+
+/* ==========================================================================
+   SMS
+   ========================================================================== */
+
+function smsCardHtml(sms) {
+  const statusLabel = SMS_STATUS_LABELS[sms.status] || sms.status;
+  const kindChip = sms.kind === 'task_status' ? '<span class="status-badge status-planned">وضعیت کار</span>' : '';
+  const recipient = sms.contact_name ? `${esc(sms.contact_name)} · <span dir="ltr">${esc(sms.phone)}</span>` : `<span dir="ltr">${esc(sms.phone)}</span>`;
+  const whenLabel = sms.status === 'sent' && sms.sent_at ? `ارسال: ${formatJalaliDateTime(sms.sent_at)}` : `زمان ارسال: ${formatJalaliDateTime(sms.scheduled_at)}`;
+  const taskLine = sms.task_title ? `<p class="helper">بابت کار: ${esc(sms.task_title)}</p>` : '';
+  const errorLine = sms.error ? `<div class="sms-error">خطا: ${esc(sms.error)}</div>` : '';
+  const actions = [];
+  if (sms.status === 'scheduled') {
+    actions.push(`<button type="button" class="btn btn-soft btn-small" data-action="edit-sms" data-sms-id="${sms.id}">${icon('edit')} ویرایش</button>`);
+    actions.push(`<button type="button" class="btn btn-danger-outline btn-small" data-action="cancel-sms" data-sms-id="${sms.id}">لغو ارسال</button>`);
+  } else {
+    if (sms.status === 'failed' || sms.status === 'canceled') {
+      actions.push(`<button type="button" class="btn btn-soft btn-small" data-action="retry-sms" data-sms-id="${sms.id}">ارسال دوباره</button>`);
+    }
+    actions.push(`<button type="button" class="btn btn-danger-outline btn-small" data-action="delete-sms" data-sms-id="${sms.id}">حذف</button>`);
+  }
+  return `<article class="item-card" data-sms-id="${sms.id}">
+    <div class="item-main">
+      <div class="task-meta"><span class="status-badge status-${esc(sms.status)}">${esc(statusLabel)}</span>${kindChip}</div>
+      <p class="item-desc">${recipient}</p>
+      <p class="sms-body">${esc(sms.body)}</p>
+      ${taskLine}
+      <p class="helper">${icon('alarm')} ${esc(whenLabel)}</p>
+      ${errorLine}
+      <div class="item-actions">${actions.join('')}</div>
+    </div>
+  </article>`;
+}
+
+function renderSms() {
+  const list = $('#smsList');
+  if (!list) return;
+  $$('#smsFilters [data-sms-filter]').forEach((btn) => {
+    const active = btn.dataset.smsFilter === state.smsFilter;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  const notice = $('#smsNotice');
+  if (state.smsConfig && !state.smsConfig.configured) {
+    notice.hidden = false;
+    notice.textContent = 'سرویس پیامک هنوز در سرور تنظیم نشده است. پیامک‌ها در صف می‌مانند و پس از تنظیم کلید کاوه‌نگار یا وب‌هوک ارسال می‌شوند.';
+  } else {
+    notice.hidden = true;
+    notice.textContent = '';
+  }
+  if (state.loadedKey !== state.activeSpace) {
+    if (state.loadError) {
+      $('#smsSub').textContent = '—';
+      list.innerHTML = emptyHtml({ iconName: 'alert', title: 'دریافت پیامک‌ها ممکن نشد', text: state.loadError, action: 'retry-load', actionLabel: 'تلاش دوباره', error: true });
+    }
+    return;
+  }
+  const messages = state.sms;
+  $('#smsCountAll').textContent = fa(messages.length);
+  $('#smsSub').textContent = messages.length === 0 ? 'هنوز پیامکی ندارید' : `${fa(messages.length)} پیامک`;
+  const visible = state.smsFilter === 'all' ? messages : messages.filter((m) => m.status === state.smsFilter);
+  if (messages.length === 0) {
+    list.innerHTML = emptyHtml({ iconName: 'sms', title: 'هنوز پیامکی ندارید', text: 'برای یک مخاطب یا شماره، پیامک بنویسید و زمان ارسال را انتخاب کنید.', action: 'add-sms', actionLabel: 'نوشتن اولین پیامک' });
+  } else if (visible.length === 0) {
+    list.innerHTML = emptyHtml({ iconName: 'sms', title: 'پیامکی در این بخش نیست', text: 'فیلتر دیگری را انتخاب کنید یا پیامک تازه‌ای بنویسید.', action: 'add-sms', actionLabel: 'پیامک جدید' });
+  } else {
+    list.innerHTML = visible.map(smsCardHtml).join('');
+  }
+}
+
+function updateSmsDateUI() {
+  $('#smsDateLabel').textContent = state.smsDraft ? formatJalaliDateTime(state.smsDraft) : 'انتخاب زمان';
+}
+
+function openSmsModal(sms = null, presetContactId = null) {
+  const form = $('#smsForm');
+  if (!form) return;
+  clearFormErrors(form);
+  state.editingSmsId = sms ? sms.id : null;
+  const base = sms ? sms.scheduled_at : new Date(Date.now() + 60_000).toISOString();
+  state.smsDraft = base;
+  $('#smsModalTitle').textContent = sms ? 'ویرایش پیامک' : 'پیامک جدید';
+  const contactSel = $('#smsContact');
+  fillContactSelect(contactSel, state.contacts, sms ? sms.contact_id : presetContactId);
+  $('#smsPhone').value = sms ? sms.phone : '';
+  if (!sms && presetContactId) {
+    const contact = state.contacts.find((c) => c.id === Number(presetContactId));
+    if (contact) $('#smsPhone').value = contact.phone || '';
+  }
+  $('#smsBody').value = sms ? sms.body : '';
+  const submit = $('#smsSubmit');
+  submit.disabled = false;
+  submit.textContent = sms ? 'ذخیره تغییرات' : 'ثبت پیامک';
+  state.saving = false;
+  updateSmsDateUI();
+  openModal('smsModal');
+  if (!sms) {
+    window.setTimeout(() => {
+      if (!$('#smsModal').hidden) $('#smsBody').focus();
+    }, 140);
+  }
+}
+
+async function submitSmsForm() {
+  if (state.saving) return;
+  const form = $('#smsForm');
+  clearFormErrors(form);
+  const contactValue = $('#smsContact').value;
+  const phone = $('#smsPhone').value.trim();
+  const body = $('#smsBody').value.trim();
+  if (!phone && !contactValue) {
+    showFieldError(form, 'phone', 'شماره گیرنده را وارد کنید یا مخاطب انتخاب کنید.');
+    $('#smsPhone').focus();
+    return;
+  }
+  if (!body) {
+    showFieldError(form, 'body', 'متن پیامک را وارد کنید.');
+    $('#smsBody').focus();
+    return;
+  }
+  const payload = {
+    contact_id: contactValue ? Number(contactValue) : null,
+    phone,
+    body,
+    scheduled_at: state.smsDraft,
+  };
+  const id = state.editingSmsId;
+  const submit = $('#smsSubmit');
+  const query = `?space=${encodeURIComponent(state.activeSpace)}`;
+  state.saving = true;
+  setSaving(submit, true, smsLabel(id));
+  try {
+    if (id) await api(`/api/sms/${id}${query}`, { method: 'PATCH', body: payload });
+    else await api(`/api/sms${query}`, { method: 'POST', body: payload });
+    state.saving = false;
+    setSaving(submit, false, smsLabel(id));
+    closeModal('smsModal');
+    await loadSpace();
+    showToast(id ? 'پیامک ویرایش شد.' : 'پیامک زمان‌بندی شد.');
+  } catch (error) {
+    state.saving = false;
+    setSaving(submit, false, smsLabel(id));
+    if (error.silent) return;
+    showFormError(form, error);
+  }
+}
+
+function smsLabel(id) {
+  return id ? 'ذخیره تغییرات' : 'ثبت پیامک';
+}
+
+async function smsAction(action, id) {
+  const message = state.sms.find((item) => item.id === id);
+  if (!message) return;
+  const query = `?space=${encodeURIComponent(state.activeSpace)}`;
+  try {
+    if (action === 'cancel') {
+      if (!window.confirm('ارسال این پیامک لغو شود؟')) return;
+      await api(`/api/sms/${id}/cancel${query}`, { method: 'POST' });
+      showToast('ارسال پیامک لغو شد.');
+    } else if (action === 'retry') {
+      await api(`/api/sms/${id}/retry${query}`, { method: 'POST', body: {} });
+      showToast('پیامک دوباره زمان‌بندی شد.');
+    } else if (action === 'delete') {
+      if (!window.confirm('این پیامک حذف شود؟')) return;
+      await api(`/api/sms/${id}${query}`, { method: 'DELETE' });
+      showToast('پیامک حذف شد.');
+    }
+    await loadSpace();
+  } catch (error) {
+    if (!error.silent) showToast(errorSentence(error.message), { error: true });
+  }
+}
+
+/* ==========================================================================
+   Categories
+   ========================================================================== */
+
+function renderCategories() {
+  const box = $('#settingsCategories');
+  if (!box) return;
+  if (state.loadedKey !== state.activeSpace) {
+    box.innerHTML = '';
+    return;
+  }
+  const rows = (list) =>
+    list.length
+      ? list
+          .map(
+            (c) => `<div class="cat-row"><span class="cat-dot big" style="background:${esc(c.color || '#167a63')}"></span><strong>${esc(c.name)}</strong><button type="button" class="icon-btn" data-action="edit-category" data-category-id="${c.id}" aria-label="ویرایش ${esc(c.name)}">${icon('edit')}</button><button type="button" class="icon-btn" data-action="delete-category" data-category-id="${c.id}" aria-label="حذف ${esc(c.name)}">${icon('trash')}</button></div>`,
+          )
+          .join('')
+      : '<p class="helper">هنوز دسته‌بندی‌ای نساخته‌اید.</p>';
+  const taskCats = state.categories.filter((c) => c.kind === 'task');
+  const projectCats = state.categories.filter((c) => c.kind === 'project');
+  box.innerHTML = `<div class="cat-group-title">دسته‌بندی کارها (${fa(taskCats.length)})</div>${rows(taskCats)}<div class="cat-group-title">دسته‌بندی پروژه‌ها (${fa(projectCats.length)})</div>${rows(projectCats)}`;
+}
+
+function openCategoryModal(category = null, kind = 'task') {
+  const form = $('#categoryForm');
+  clearFormErrors(form);
+  state.editingCategoryId = category ? category.id : null;
+  state.categoryKind = category ? category.kind : kind;
+  $('#categoryModalTitle').textContent = category ? 'ویرایش دسته‌بندی' : 'دسته‌بندی جدید';
+  const kindSel = $('#categoryKind');
+  kindSel.value = state.categoryKind;
+  kindSel.disabled = Boolean(category);
+  $('#categoryName').value = category ? category.name : '';
+  $('#categoryColor').value = category && category.color ? category.color : '#167a63';
+  if ($('#categoryColor').value !== (category && category.color ? category.color : '#167a63')) $('#categoryColor').value = '#167a63';
+  $('#categoryDelete').hidden = !category;
+  $('#categoryDelete').disabled = false;
+  const submit = $('#categorySubmit');
+  submit.disabled = false;
+  submit.textContent = 'ذخیره دسته‌بندی';
+  state.saving = false;
+  openModal('categoryModal');
+  if (!category) {
+    window.setTimeout(() => {
+      if (!$('#categoryModal').hidden) $('#categoryName').focus();
+    }, 140);
+  }
+}
+
+async function submitCategoryForm() {
+  if (state.saving) return;
+  const form = $('#categoryForm');
+  clearFormErrors(form);
+  const name = $('#categoryName').value.trim();
+  if (!name) {
+    showFieldError(form, 'name', 'نام دسته‌بندی را وارد کنید.');
+    $('#categoryName').focus();
+    return;
+  }
+  const submit = $('#categorySubmit');
+  const query = `?space=${encodeURIComponent(state.activeSpace)}`;
+  const id = state.editingCategoryId;
+  const payload = { name, color: $('#categoryColor').value };
+  if (!id) payload.kind = $('#categoryKind').value;
+  state.saving = true;
+  setSaving(submit, true, 'ذخیره دسته‌بندی');
+  try {
+    if (id) await api(`/api/categories/${id}${query}`, { method: 'PATCH', body: payload });
+    else await api(`/api/categories${query}`, { method: 'POST', body: payload });
+    state.saving = false;
+    setSaving(submit, false, 'ذخیره دسته‌بندی');
+    closeModal('categoryModal');
+    await loadSpace();
+    showToast(id ? 'دسته‌بندی ویرایش شد.' : 'دسته‌بندی اضافه شد.');
+  } catch (error) {
+    state.saving = false;
+    setSaving(submit, false, 'ذخیره دسته‌بندی');
+    if (error.silent) return;
+    showFormError(form, error);
+  }
+}
+
+async function deleteCategory(id) {
+  const category = state.categories.find((c) => c.id === id);
+  if (!category) return;
+  if (!window.confirm(`دسته‌بندی «${category.name}» حذف شود؟ کارها یا پروژه‌های این دسته باقی می‌مانند و بدون دسته می‌شوند.`)) return;
+  try {
+    await api(`/api/categories/${id}?space=${encodeURIComponent(state.activeSpace)}`, { method: 'DELETE' });
+    await loadSpace();
+    showToast('دسته‌بندی حذف شد.');
+  } catch (error) {
+    if (!error.silent) showToast(errorSentence(error.message), { error: true });
   }
 }
 
@@ -1312,6 +2273,7 @@ function renderTokens() {
 
 function renderSettingsDynamic() {
   renderProfile();
+  renderCategories();
   renderTeamList();
   renderTokens();
   const base = $('#apiBaseUrl');
@@ -1803,13 +2765,24 @@ async function boot() {
 
 function initializeIcons() {
   $('#searchIcon').innerHTML = icon('search');
+  const taskSearchIcon = $('#taskSearchIcon');
+  if (taskSearchIcon) taskSearchIcon.innerHTML = icon('search');
   $('#navIconContacts').innerHTML = icon('users');
   $('#navIconTasks').innerHTML = icon('tasks');
+  $('#navIconProjects').innerHTML = icon('folder');
+  $('#navIconReminders').innerHTML = icon('alarm');
+  $('#navIconSms').innerHTML = icon('sms');
   $('#navIconSettings').innerHTML = icon('settings');
   $('#dueDateIcon').innerHTML = icon('calendar');
   $('#dueDateChev').innerHTML = icon('chevronDown');
   $('#calPrev').innerHTML = icon('chevronRight');
   $('#calNext').innerHTML = icon('chevronLeft');
+  for (const id of ['#projectDueIcon', '#reminderDateIcon', '#smsDateIcon']) {
+    const node = $(id);
+    if (node) node.innerHTML = icon('calendar');
+  }
+  $('#pickerPrev').innerHTML = icon('chevronRight');
+  $('#pickerNext').innerHTML = icon('chevronLeft');
   const baseCopy = $('[data-action="copy-base-url"]');
   if (baseCopy) baseCopy.innerHTML = icon('copy');
   // Only icon-only close buttons get the X; text buttons such as «انصراف» keep their label.
@@ -1915,7 +2888,10 @@ function bindEvents() {
   });
   $('#fab').addEventListener('click', () => {
     if (state.tab === 'tasks') openTaskModal(null);
-    else openContactModal(null);
+    else if (state.tab === 'projects') openProjectModal(null);
+    else if (state.tab === 'reminders') openReminderModal(null);
+    else if (state.tab === 'sms') openSmsModal(null);
+    else if (state.tab === 'contacts') openContactModal(null);
   });
   $('#appNoticeClose').addEventListener('click', hideAppNotice);
 
@@ -1945,12 +2921,160 @@ function bindEvents() {
     if (contact) openContactModal(contact);
   });
 
-  // Tasks filter
+  // Tasks filter + search + selects
   $('#taskFilters').addEventListener('click', (event) => {
     const btn = event.target.closest('[data-task-filter]');
     if (!btn) return;
     state.taskFilter = btn.dataset.taskFilter;
     renderTasks();
+  });
+  const taskSearch = $('#taskSearch');
+  if (taskSearch) {
+    taskSearch.addEventListener('input', () => {
+      state.taskSearch = taskSearch.value;
+      renderTasks();
+    });
+  }
+  $('#taskFilterProject').addEventListener('change', (event) => {
+    state.taskProjectId = event.target.value;
+    renderTasks();
+  });
+  $('#taskFilterCategory').addEventListener('change', (event) => {
+    state.taskCategoryId = event.target.value;
+    renderTasks();
+  });
+  $('#taskFilterTag').addEventListener('change', (event) => {
+    state.taskTag = event.target.value;
+    renderTasks();
+  });
+
+  // Projects / reminders / SMS filters
+  $('#projectFilters').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-project-filter]');
+    if (!btn) return;
+    state.projectFilter = btn.dataset.projectFilter;
+    renderProjects();
+  });
+  $('#reminderFilters').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-reminder-filter]');
+    if (!btn) return;
+    state.reminderFilter = btn.dataset.reminderFilter;
+    renderReminders();
+  });
+  $('#smsFilters').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-sms-filter]');
+    if (!btn) return;
+    state.smsFilter = btn.dataset.smsFilter;
+    renderSms();
+  });
+  $('#enableNotifyBtn').addEventListener('click', requestNotificationPermission);
+  $('#newTaskCategory').addEventListener('click', () => openCategoryModal(null, 'task'));
+  $('#newProjectCategory').addEventListener('click', () => openCategoryModal(null, 'project'));
+
+  // Project / reminder / SMS / category forms
+  $('#projectForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitProjectForm();
+  });
+  $('#projectDelete').addEventListener('click', deleteProject);
+  $('#projectDueBtn').addEventListener('click', () => {
+    state.projectDraftDue = state.projectDraftDue || null;
+    openPicker({
+      title: 'تاریخ پایان پروژه',
+      iso: state.projectDraftDue,
+      allowClear: true,
+      onDone: (iso) => {
+        state.projectDraftDue = iso;
+        updateProjectDueUI();
+      },
+    });
+  });
+  $('#reminderForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitReminderForm();
+  });
+  $('#reminderDelete').addEventListener('click', () => {
+    const id = state.editingReminderId;
+    if (id) {
+      closeModal('reminderModal');
+      deleteReminder(id);
+    }
+  });
+  $('#reminderDateBtn').addEventListener('click', () => {
+    openPicker({
+      title: 'زمان یادآور',
+      iso: state.reminderDraft,
+      withTime: true,
+      onDone: (iso) => {
+        state.reminderDraft = iso;
+        updateReminderDateUI();
+      },
+    });
+  });
+  $('#smsForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitSmsForm();
+  });
+  $('#smsDateBtn').addEventListener('click', () => {
+    openPicker({
+      title: 'زمان ارسال پیامک',
+      iso: state.smsDraft,
+      withTime: true,
+      onDone: (iso) => {
+        state.smsDraft = iso;
+        updateSmsDateUI();
+      },
+    });
+  });
+  $('#smsContact').addEventListener('change', (event) => {
+    const contact = state.contacts.find((c) => c.id === Number(event.target.value));
+    if (contact && contact.phone) $('#smsPhone').value = contact.phone;
+  });
+  $('#categoryForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitCategoryForm();
+  });
+  $('#categoryDelete').addEventListener('click', () => {
+    const id = state.editingCategoryId;
+    if (id) {
+      closeModal('categoryModal');
+      deleteCategory(id);
+    }
+  });
+
+  // Picker
+  $('#pickerPrev').addEventListener('click', () => changePickerMonth(-1));
+  $('#pickerNext').addEventListener('click', () => changePickerMonth(1));
+  $('#pickerGrid').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-picker-day]');
+    if (!btn || !state.picker) return;
+    const { jy, jm } = state.picker.view;
+    state.picker.selectedIso = toIsoDate(fromJalaali(jy, jm, Number(btn.dataset.pickerDay)));
+    renderPicker();
+  });
+  $('#pickerHour').addEventListener('change', (event) => {
+    if (state.picker) state.picker.hour = Number(event.target.value);
+  });
+  $('#pickerMinute').addEventListener('change', (event) => {
+    if (state.picker) state.picker.minute = Number(event.target.value);
+  });
+  $('#pickerClear').addEventListener('click', () => {
+    if (!state.picker) return;
+    state.picker.selectedIso = null;
+    renderPicker();
+  });
+  $('#pickerConfirm').addEventListener('click', () => {
+    const p = state.picker;
+    if (!p) return;
+    let iso = p.selectedIso;
+    if (p.withTime) {
+      if (!iso) iso = todayIso();
+      const [y, m, d] = iso.split('-').map(Number);
+      iso = new Date(y, m - 1, d, p.hour, p.minute, 0, 0).toISOString();
+    }
+    state.picker = null;
+    closeModal('pickerModal');
+    p.onDone(iso);
   });
 
   // Contact form
@@ -2047,6 +3171,10 @@ function bindEvents() {
           if (contact) openContactModal(contact);
           break;
         }
+        case 'sms-contact': {
+          openSmsModal(null, Number(actionEl.dataset.contactId));
+          break;
+        }
         case 'add-task':
           openTaskModal(null);
           break;
@@ -2055,6 +3183,53 @@ function bindEvents() {
           if (task) openTaskModal(task);
           break;
         }
+        case 'add-project':
+          openProjectModal(null);
+          break;
+        case 'edit-project': {
+          const project = state.projects.find((item) => item.id === Number(actionEl.dataset.projectId));
+          if (project) openProjectModal(project);
+          break;
+        }
+        case 'add-reminder':
+          openReminderModal(null);
+          break;
+        case 'edit-reminder': {
+          const reminder = state.reminders.find((item) => item.id === Number(actionEl.dataset.reminderId));
+          if (reminder) openReminderModal(reminder);
+          break;
+        }
+        case 'toggle-reminder':
+          await toggleReminder(Number(actionEl.dataset.reminderId));
+          break;
+        case 'delete-reminder':
+          await deleteReminder(Number(actionEl.dataset.reminderId));
+          break;
+        case 'add-sms':
+          openSmsModal(null);
+          break;
+        case 'edit-sms': {
+          const message = state.sms.find((item) => item.id === Number(actionEl.dataset.smsId));
+          if (message) openSmsModal(message);
+          break;
+        }
+        case 'cancel-sms':
+          await smsAction('cancel', Number(actionEl.dataset.smsId));
+          break;
+        case 'retry-sms':
+          await smsAction('retry', Number(actionEl.dataset.smsId));
+          break;
+        case 'delete-sms':
+          await smsAction('delete', Number(actionEl.dataset.smsId));
+          break;
+        case 'edit-category': {
+          const category = state.categories.find((item) => item.id === Number(actionEl.dataset.categoryId));
+          if (category) openCategoryModal(category, category.kind);
+          break;
+        }
+        case 'delete-category':
+          await deleteCategory(Number(actionEl.dataset.categoryId));
+          break;
         case 'toggle-task': {
           const task = state.tasks.find((item) => item.id === Number(actionEl.dataset.taskId));
           if (task && task.status !== 'cancelled') await setTaskCompleted(task.id, !task.completed);
@@ -2174,6 +3349,9 @@ function init() {
   bindEvents();
   registerServiceWorker();
   renderInstallBox();
+  window.setInterval(() => {
+    if (state.loadedKey === state.activeSpace) checkDueReminders();
+  }, 30000);
   boot();
 }
 
