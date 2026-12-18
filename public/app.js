@@ -670,7 +670,7 @@ async function loadSpace() {
   renderLoading();
   try {
     const query = `?space=${encodeURIComponent(key)}`;
-    const [contactsData, tasksData, categoriesData, projectsData, remindersData, smsData] = await Promise.all([
+    const [contactsData, tasksData, categoriesData, projectsData, remindersData, smsData, notesData] = await Promise.all([
       api(`/api/contacts${query}`),
       api(`/api/tasks${query}`),
       api(`/api/categories${query}`),
