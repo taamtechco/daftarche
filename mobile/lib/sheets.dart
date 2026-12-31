@@ -1,6 +1,7 @@
 import 'package:flutter_contacts/flutter_contacts.dart' as fc;
 import 'package:material_ui/material_ui.dart';
 import 'api.dart';
+import 'sms_sender.dart';
 import 'utils.dart';
 import 'widgets.dart';
 
@@ -452,7 +453,20 @@ class _TaskFormSheetState extends State<_TaskFormSheet> {
       'tags': parseTagInput(_tags.text),
       'notify_on_status_change': _notify,
       'status_sms_template': _smsTemplate.text.trim(),
+      'sms_sender': SmsSendSettings.mode == SmsSendMode.phone ? 'phone' : 'panel',
     };
+    final statusSmsWithPhone = widget.task != null &&
+        SmsSendSettings.mode == SmsSendMode.phone &&
+        _notify &&
+        _selectedContact != null &&
+        _status != widget.task!.status;
+    if (statusSmsWithPhone) {
+      final allowed = await PhoneSms.requestPermission();
+      if (!allowed) {
+        if (mounted) setState(() => _error = 'برای ارسال پیامک وضعیت با گوشی خودتان، اجازه ارسال پیامک را بدهید.');
+        return;
+      }
+    }
     try {
       if (widget.task == null) {
         await widget.client.createTask(widget.space.key, values);
@@ -978,6 +992,14 @@ class _SmsFormSheetState extends State<_SmsFormSheet> {
       setState(() => _error = 'متن پیامک را بنویسید.');
       return;
     }
+    final phoneMode = SmsSendSettings.mode == SmsSendMode.phone;
+    if (phoneMode) {
+      final allowed = await PhoneSms.requestPermission();
+      if (!allowed) {
+        if (mounted) setState(() => _error = 'اجازه ارسال پیامک داده نشد. برای ارسال با گوشی خودتان، پنجره دسترسی پیامک را تأیید کنید.');
+        return;
+      }
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -987,6 +1009,7 @@ class _SmsFormSheetState extends State<_SmsFormSheet> {
       'phone': phone,
       'body': _body.text.trim(),
       'scheduled_at': _dateTime.toUtc().toIso8601String(),
+      'sender': phoneMode ? 'phone' : 'panel',
     };
     try {
       if (widget.sms == null) {
@@ -1016,7 +1039,12 @@ class _SmsFormSheetState extends State<_SmsFormSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SheetHeader(title: widget.sms == null ? 'پیامک جدید' : 'ویرایش پیامک زمان‌بندی‌شده', subtitle: 'متن و زمان ارسال را خودتان تعیین کنید. پیامک در زمان مقرر از سرور ارسال می‌شود.'),
+          SheetHeader(
+            title: widget.sms == null ? 'پیامک جدید' : 'ویرایش پیامک زمان‌بندی‌شده',
+            subtitle: SmsSendSettings.mode == SmsSendMode.phone
+                ? 'متن و زمان ارسال را خودتان تعیین کنید. پیامک با سیم‌کارت گوشی خودتان ارسال می‌شود؛ برنامه باید در زمان ارسال باز باشد.'
+                : 'متن و زمان ارسال را خودتان تعیین کنید. پیامک در زمان مقرر از پنل پیامکی سرور ارسال می‌شود.',
+          ),
           DropdownButtonFormField<int?>(
             initialValue: widget.contacts.any((c) => c.id == _contactId) ? _contactId : null,
             isExpanded: true,

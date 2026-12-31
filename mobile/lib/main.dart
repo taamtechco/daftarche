@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'notifications.dart';
 import 'screens.dart';
 import 'sheets.dart';
+import 'sms_sender.dart';
 import 'utils.dart';
 import 'widgets.dart';
 
@@ -381,6 +383,8 @@ class _HomeShellState extends State<HomeShell> {
   List<Note> _notes = [];
   bool _smsConfigured = false;
   bool _afterFirstLoad = false;
+  bool _smsDispatchBusy = false;
+  Timer? _smsTimer;
 
   int? get _myUserId => int.tryParse('${widget.user['id']}');
   String get _myName => (widget.user['name'] ?? '').toString();
@@ -389,7 +393,35 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     _space = widget.spaces.firstWhere((s) => s.key == 'personal', orElse: () => widget.spaces.first);
+    SmsSendSettings.load();
+    _smsTimer = Timer.periodic(const Duration(seconds: 20), (_) => _dispatchPhoneSms());
     _reload(initial: true);
+  }
+
+  @override
+  void dispose() {
+    _smsTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _dispatchPhoneSms() async {
+    if (_smsDispatchBusy || !mounted || SmsSendSettings.mode != SmsSendMode.phone) return;
+    final threshold = DateTime.now().add(const Duration(seconds: 5));
+    final hasDue = _sms.any((m) => m.sender == 'phone' && m.status == 'scheduled' && !m.scheduledAt.isAfter(threshold));
+    if (!hasDue) return;
+    _smsDispatchBusy = true;
+    try {
+      final result = await PhoneSmsDispatcher.dispatchDue(client: widget.client, spaceKey: _space.key, messages: _sms);
+      if (result.changed && mounted) {
+        final sent = result.sent;
+        await _reload();
+        if (mounted) {
+          showAppSnack(context, sent > 0 ? 'پیامک با گوشی شما ارسال شد.' : 'ارسال پیامک با گوشی ناموفق بود.', error: sent == 0);
+        }
+      }
+    } finally {
+      _smsDispatchBusy = false;
+    }
   }
 
   Future<void> _reload({bool initial = false}) async {
@@ -430,6 +462,7 @@ class _HomeShellState extends State<HomeShell> {
         // Resync after permission is granted on first launch.
         await NotificationService.syncReminders(_space, reminders, _myUserId);
       }
+      if (SmsSendSettings.mode == SmsSendMode.phone) unawaited(_dispatchPhoneSms());
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.status == 401) {
@@ -556,11 +589,23 @@ class _HomeShellState extends State<HomeShell> {
       return;
     }
     final next = task.completed ? 'todo' : 'done';
+    final phoneMode = SmsSendSettings.mode == SmsSendMode.phone;
     try {
-      final data = await widget.client.updateTask(_space.key, task.id, {'status': next});
+      final data = await widget.client.updateTask(_space.key, task.id, {
+        'status': next,
+        'sms_sender': phoneMode ? 'phone' : 'panel',
+      });
       await _reload();
       if (!mounted) return;
-      if (data['sms_queued'] != null) {
+      if (data['sms_queued'] != null && phoneMode) {
+        final allowed = await PhoneSms.requestPermission();
+        if (allowed) {
+          await PhoneSmsDispatcher.dispatchDue(client: widget.client, spaceKey: _space.key, messages: _sms);
+          await _reload();
+        }
+        if (!mounted) return;
+        showAppSnack(context, allowed ? 'وضعیت تغییر کرد و پیامک با گوشی شما ارسال شد.' : 'وضعیت تغییر کرد؛ برای ارسال پیامک با گوشی اجازه پیامک را بدهید.', error: !allowed);
+      } else if (data['sms_queued'] != null) {
         showAppSnack(context, 'وضعیت تغییر کرد و پیامک برای ${task.contactName ?? 'مخاطب'} زمان‌بندی شد.');
       } else {
         showAppSnack(context, next == 'done' ? 'کار انجام شد.' : 'کار به حالت باز برگشت.');
@@ -652,9 +697,9 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Widget _buildFab() {
-    if (_tab == 1) return FloatingActionButton.extended(onPressed: _addContact, icon: const Icon(Icons.person_add_alt_1_rounded), label: const Text('مخاطب جدید'));
-    if (_tab == 2) return FloatingActionButton.extended(onPressed: _addTask, icon: const Icon(Icons.add_task_rounded), label: const Text('کار جدید'));
-    if (_tab == 3) return FloatingActionButton.extended(onPressed: _addProject, icon: const Icon(Icons.create_new_folder_rounded), label: const Text('پروژه جدید'));
+    if (_tab == 1) return FloatingActionButton.extended(onPressed: _addTask, icon: const Icon(Icons.add_task_rounded), label: const Text('کار جدید'));
+    if (_tab == 2) return FloatingActionButton.extended(onPressed: _addProject, icon: const Icon(Icons.create_new_folder_rounded), label: const Text('پروژه جدید'));
+    if (_tab == 3) return FloatingActionButton.extended(onPressed: _addContact, icon: const Icon(Icons.person_add_alt_1_rounded), label: const Text('مخاطب جدید'));
     if (_tab == 4) return FloatingActionButton.extended(onPressed: _addNote, icon: const Icon(Icons.sticky_note_2_rounded), label: const Text('یادداشت جدید'));
     return const SizedBox.shrink();
   }
@@ -747,7 +792,6 @@ class _HomeShellState extends State<HomeShell> {
                             onGoTab: (i) => setState(() => _tab = i),
                             pendingCount: pendingReminders.length,
                           ),
-                          ContactsTab(contacts: _contacts, onAdd: _addContact, onEdit: _editContact, onSms: (c) => _openSms(c.id)),
                           TasksTab(
                             tasks: _tasks,
                             projects: _projects,
@@ -759,6 +803,7 @@ class _HomeShellState extends State<HomeShell> {
                             onAddCategory: _openCategories,
                           ),
                           ProjectsTab(projects: _projects, tasks: _tasks, onAdd: _addProject, onEdit: _editProject),
+                          ContactsTab(contacts: _contacts, onAdd: _addContact, onEdit: _editContact, onSms: (c) => _openSms(c.id)),
                           NotesScreen(client: widget.client, space: _space),
                           MoreTab(
                             userName: _myName,
@@ -920,10 +965,10 @@ class HomeTab extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: TaskTile(task: t, onTap: () => onEditTask(t), onToggleDone: () => onToggleTask(t)),
                 )),
-          SectionTitle(title: 'پروژه‌های فعال', actionLabel: 'همه پروژه‌ها', onAction: () => onGoTab(3)),
+          SectionTitle(title: 'پروژه‌های فعال', actionLabel: 'همه پروژه‌ها', onAction: () => onGoTab(2)),
           if (activeProjects.isEmpty)
             AppCard(
-              onTap: () => onGoTab(3),
+              onTap: () => onGoTab(2),
               child: const Row(
                 children: [
                   Icon(Icons.folder_special_outlined, color: Color(0xFF7C3AED)),
@@ -934,7 +979,7 @@ class HomeTab extends StatelessWidget {
               ),
             )
           else
-            ...activeProjects.take(3).map((p) => Padding(padding: const EdgeInsets.only(bottom: 8), child: _ProjectMiniCard(project: p, onTap: () => onGoTab(3)))),
+            ...activeProjects.take(3).map((p) => Padding(padding: const EdgeInsets.only(bottom: 8), child: _ProjectMiniCard(project: p, onTap: () => onGoTab(2)))),
         ],
       ),
     );

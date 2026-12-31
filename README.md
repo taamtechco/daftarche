@@ -8,7 +8,7 @@ A small Persian (RTL), mobile-first contacts + tasks PWA for Amin Afzali.
 - Projects: name, description, status (`planned`, `active`, `on_hold`, `done`), separate project categories, tags, due date, linked contact and task progress.
 - Separate task categories and project categories, plus tags on contacts, tasks and projects.
 - Reminders: title, note, date/time, personal or team-wide. The Android app shows local notifications and syncs team reminders for every member.
-- SMS section (separate from reminders): pick a contact or enter a phone number, write the text and choose the send time. Edit or cancel scheduled messages, retry failed ones.
+- SMS section (separate from reminders): pick a contact or enter a phone number, write the text and choose the send time. Edit or cancel scheduled messages, retry failed ones. In the Android app you can choose how each message is sent: through the SMS panel on the server, or automatically with your own phone's SIM card.
 - Team spaces: create a team, invite a friend by email link, share contacts, tasks, projects and reminders with every member. Personal data stays in the personal space.
 - Android app built with Flutter in `mobile/` (see below).
 - Installable PWA: manifest, icons, standalone display, service worker app-shell cache, install button when the browser offers it.
@@ -291,6 +291,7 @@ What it does:
 - Categories: separate tabs for task categories and project categories, with colors.
 - Reminders: add/edit/delete, Jalali date and time, local notifications. In a team space choose «فقط برای خودم» or «برای همه اعضای تیم».
 - SMS screen: separate from reminders. Compose with a contact or a manual number, text and send date/time; edit/cancel scheduled messages; retry failed/cancelled ones. Status-change SMS messages also appear here and can be edited while still scheduled.
+- SMS send method: at the top of the SMS screen choose **«پنل پیامکی (سرور)»** (the server sends through Kavenegar or your webhook) or **«گوشی خودم (سیم‌کارت)»** (the app sends the SMS itself with the phone's SIM card). When you pick «گوشی خودم», the app asks for the SMS permission right there; if it is denied, a **«دادن اجازه پیامک»** button asks again. Messages with this method are sent automatically when their time arrives while the app is open; the normal SMS cost is charged by your mobile operator. You can switch the method at any time; the next message you save uses the selected method.
 - Bottom tabs: امروز، کارها، پروژه‌ها، مخاطبان، بیشتر. Switch between personal and team spaces from the top bar.
 
 ### Build the APK
@@ -312,7 +313,7 @@ Install the APK on Android by opening it on the phone and allowing install from 
 - `READ_CONTACTS`: importing a contact from the phone. The app asks before reading contacts.
 - `INTERNET`: API calls.
 - Android runs the reminder background sync through WorkManager; allow notifications and exact alarms for reminders to fire on time.
-- No SMS permission is requested: SMS is sent by the server, not by the phone's SIM card.
+- `SEND_SMS`: only used when the SMS send method is «گوشی خودم». The app asks for this permission when you select that method or save a message with it. With «پنل پیامکی» the server sends SMS and the phone never sends anything.
 
 ### Reminder delivery
 
@@ -326,6 +327,9 @@ Install the APK on Android by opening it on the phone and allowing install from 
 2. For Kavenegar set `SMS_PROVIDER=kavenegar`, `KAVENEGAR_API_KEY=<your key>` and optionally `KAVENEGAR_SENDER=<line>`.
 3. Or set `SMS_WEBHOOK_URL` to your own SMS gateway endpoint (and `SMS_WEBHOOK_TOKEN` if needed).
 4. Save and let Render redeploy. The SMS screen then shows that the SMS service is active; otherwise it shows a banner that messages are stored but not sent.
+5. To send with your own phone instead, open the SMS screen in the Android app and choose «گوشی خودم (سیم‌کارت)». No server SMS provider is needed for that method.
+
+Each SMS row has a `sender` field: `panel` (server SMS panel) or `phone` (the Android app sends it with the phone's SIM). The server dispatch timer only sends `panel` rows; `phone` rows wait until the app marks them `sent` or `failed`.
 
 ### Reminder and SMS API additions
 
@@ -342,10 +346,12 @@ All new endpoints exist under both `/api` (cookie session) and `/api/v1` (Bearer
 | `GET` | `/api/v1/reminders?space=personal&status=all|open|done` | List reminders. |
 | `POST` / `PATCH` / `DELETE` | `/api/v1/reminders[/:id]` | Reminder CRUD. Fields: `title`, `note`, `remind_at` (ISO datetime), `only_me`, and `done` on update. |
 | `GET` | `/api/v1/sms?space=personal&status=&contact_id=` | List SMS messages plus `{ sms: { configured, provider } }`. |
-| `POST` | `/api/v1/sms?space=personal` | Schedule an SMS. Fields: `contact_id` or `phone`, `body`, `scheduled_at` (ISO datetime). |
+| `POST` | `/api/v1/sms?space=personal` | Schedule an SMS. Fields: `contact_id` or `phone`, `body`, `scheduled_at` (ISO datetime), optional `sender` (`panel` or `phone`, default `panel`). |
 | `PATCH` / `DELETE` | `/api/v1/sms/:id?space=personal` | Edit a scheduled SMS, or delete it. |
 | `POST` | `/api/v1/sms/:id/cancel?space=personal` | Cancel a scheduled SMS. |
 | `POST` | `/api/v1/sms/:id/retry?space=personal` | Retry a failed or cancelled SMS; optional `scheduled_at`. |
+| `POST` | `/api/v1/sms/:id/sent?space=personal` | Mark a scheduled `sender=phone` SMS as sent (after the phone sent it). |
+| `POST` | `/api/v1/sms/:id/failed?space=personal` | Mark a scheduled `sender=phone` SMS as failed; body `{ "error": "..." }`. |
 
 Task fields added to the existing task endpoints:
 
@@ -358,7 +364,7 @@ Task fields added to the existing task endpoints:
 | `notify_on_status_change` | boolean | When true and the task has a linked contact with a phone, each status change queues one SMS to that contact. |
 | `status_sms_template` | string | Optional editable SMS text. Empty uses the default template. Placeholders: `{name}`, `{task}`, `{project}`, `{status}`. |
 
-When a `PATCH /api/v1/tasks/:id` changes the status and queues an SMS, the response includes `sms_queued` (the SMS id) or `null`. The queued message has `kind: "task_status"` and can be edited or cancelled through the SMS endpoints while its status is `scheduled`.
+When a `PATCH /api/v1/tasks/:id` changes the status and queues an SMS, the response includes `sms_queued` (the SMS id) or `null`. The queued message has `kind: "task_status"` and can be edited or cancelled through the SMS endpoints while its status is `scheduled`. Send `sms_sender: "phone"` in the same PATCH to queue the status SMS for sending by the phone instead of the panel.
 
 Task filters: `status` accepts `all`, `open`, `done`, or one of the four statuses; `project_id`, `category_id` and `tag` narrow the list. Projects accept `status=all|open|archived|planned|active|on_hold|done`, `category_id`, `tag`, `q`.
 

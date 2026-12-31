@@ -220,6 +220,7 @@ class Reminder {
 class SmsMessage {
   final int id;
   final String kind;
+  final String sender;
   final String phone;
   final String body;
   final DateTime scheduledAt;
@@ -234,6 +235,7 @@ class SmsMessage {
   SmsMessage({
     required this.id,
     this.kind = 'manual',
+    this.sender = 'panel',
     required this.phone,
     required this.body,
     required this.scheduledAt,
@@ -249,6 +251,7 @@ class SmsMessage {
   factory SmsMessage.fromJson(Map<String, dynamic> json) => SmsMessage(
         id: _intOrNull(json['id']) ?? 0,
         kind: (json['kind'] ?? 'manual').toString(),
+        sender: (json['sender'] ?? 'panel').toString(),
         phone: (json['phone'] ?? '').toString(),
         body: (json['body'] ?? '').toString(),
         scheduledAt: DateTime.tryParse((json['scheduled_at'] ?? '').toString())?.toLocal() ?? DateTime.now(),
@@ -525,6 +528,10 @@ class ApiClient {
 
   Future<void> cancelSms(String space, int id) async => _send('POST', _uri('/sms/$id/cancel', space));
   Future<void> retrySms(String space, int id) async => _send('POST', _uri('/sms/$id/retry', space));
+  Future<Map<String, dynamic>> markSmsSent(String space, int id, {String providerId = 'phone'}) async =>
+      _send('POST', _uri('/sms/$id/sent', space), body: {'provider_id': providerId});
+  Future<Map<String, dynamic>> markSmsFailed(String space, int id, String error) async =>
+      _send('POST', _uri('/sms/$id/failed', space), body: {'error': error});
   Future<void> deleteSms(String space, int id) async => _send('DELETE', _uri('/sms/$id', space));
 
   Future<List<Note>> listNotes(String space) async {

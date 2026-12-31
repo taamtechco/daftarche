@@ -181,6 +181,7 @@ model SmsMessage {
   contactId   Int?    @map("contact_id")
   taskId      Int?    @map("task_id")
   kind        String  @default("manual")
+  sender      String  @default("panel")
   phone       String
   body        String
   scheduledAt String  @map("scheduled_at")

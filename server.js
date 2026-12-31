@@ -358,6 +358,7 @@ function smsJson(row) {
   return {
     id: Number(row.id),
     kind: row.kind || 'manual',
+    sender: row.sender || 'panel',
     phone: row.phone,
     body: row.body,
     scheduled_at: row.scheduled_at,
@@ -1186,6 +1187,11 @@ function makeApp(db) {
       else if (!isValidIsoDateTime(body.scheduled_at)) errors.scheduled_at = 'زمان ارسال باید به شکل ISO و یک زمان واقعی باشد.';
       else out.scheduled_at = new Date(body.scheduled_at).toISOString();
     }
+    if (has('sender')) {
+      const sender = singleLine(body.sender).toLowerCase();
+      if (!['panel', 'phone'].includes(sender)) errors.sender = 'روش ارسال باید panel یا phone باشد.';
+      else out.sender = sender;
+    }
     if (Object.keys(errors).length) throw new ApiError(400, 'لطفاً خطاهای فرم را برطرف کنید.', errors);
     return out;
   }
@@ -1201,14 +1207,15 @@ function makeApp(db) {
     return messages;
   }
 
-  async function queueSms({ space, userId, contactId = null, taskId = null, kind = 'manual', phone, body, scheduledAt }) {
+  async function queueSms({ space, userId, contactId = null, taskId = null, kind = 'manual', sender = 'panel', phone, body, scheduledAt }) {
     const now = nowIso();
+    const smsSender = sender === 'phone' ? 'phone' : 'panel';
     const result = await run(
-      `INSERT INTO sms_messages (owner_user_id, team_id, contact_id, task_id, kind, phone, body, scheduled_at, status, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?)`,
-      [space.ownerUserId, space.teamId, contactId, taskId, kind, phone, body, scheduledAt || now, userId, now, now],
+      `INSERT INTO sms_messages (owner_user_id, team_id, contact_id, task_id, kind, sender, phone, body, scheduled_at, status, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?)`,
+      [space.ownerUserId, space.teamId, contactId, taskId, kind, smsSender, phone, body, scheduledAt || now, userId, now, now],
     );
-    if (smsConfig().configured) setImmediate(() => dispatchDueSms().catch((error) => console.error('[daftarche] sms dispatch:', error)));
+    if (smsSender !== 'phone' && smsConfig().configured) setImmediate(() => dispatchDueSms().catch((error) => console.error('[daftarche] sms dispatch:', error)));
     return result.lastId;
   }
 
@@ -1221,7 +1228,7 @@ function makeApp(db) {
     let failed = 0;
     try {
       const rows = await all(
-        "SELECT * FROM sms_messages WHERE status = 'scheduled' AND scheduled_at <= ? ORDER BY scheduled_at ASC, id ASC LIMIT ?",
+        "SELECT * FROM sms_messages WHERE status = 'scheduled' AND sender = 'panel' AND scheduled_at <= ? ORDER BY scheduled_at ASC, id ASC LIMIT ?",
         [nowIso(), limit],
       );
       for (const row of rows) {
@@ -1821,6 +1828,7 @@ function makeApp(db) {
           contactId: Number(row.contact_id),
           taskId: id,
           kind: 'task_status',
+          sender: body.sms_sender === 'phone' ? 'phone' : 'panel',
           phone: row.contact_phone,
           body: text,
           scheduledAt: now,
@@ -2049,6 +2057,7 @@ function makeApp(db) {
       userId: Number(req.user.id),
       contactId: values.contact_id,
       kind: 'manual',
+      sender: values.sender || 'panel',
       phone: values.phone,
       body: values.body,
       scheduledAt: values.scheduled_at,
@@ -2079,7 +2088,7 @@ function makeApp(db) {
         id,
       ]);
     }
-    if (smsConfig().configured) setImmediate(() => dispatchDueSms().catch((error) => console.error('[daftarche] sms dispatch:', error)));
+    if (smsConfig().configured && (values.sender || existing.sender || 'panel') !== 'phone') setImmediate(() => dispatchDueSms().catch((error) => console.error('[daftarche] sms dispatch:', error)));
     res.json({ message: smsJson(await findSmsRow(space, id)), sms: smsConfig() });
   });
 
@@ -2109,8 +2118,33 @@ function makeApp(db) {
       nowIso(),
       id,
     ]);
-    if (smsConfig().configured) setImmediate(() => dispatchDueSms().catch((error) => console.error('[daftarche] sms dispatch:', error)));
+    if (smsConfig().configured && (existing.sender || 'panel') !== 'phone') setImmediate(() => dispatchDueSms().catch((error) => console.error('[daftarche] sms dispatch:', error)));
     res.json({ message: smsJson(await findSmsRow(space, id)), sms: smsConfig() });
+  });
+
+  const smsMarkSent = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const id = idParam(req.params.id);
+    const existing = await findSmsRow(space, id);
+    if (!existing) throw new ApiError(404, 'پیامک پیدا نشد.');
+    if ((existing.sender || 'panel') !== 'phone') throw new ApiError(409, 'این پیامک برای ارسال با گوشی ثبت نشده است.');
+    if (existing.status !== 'scheduled') throw new ApiError(409, 'فقط پیامک زمان‌بندی‌شده را می‌توان ارسال‌شده علامت زد.');
+    const now = nowIso();
+    const providerId = singleLine(req.body?.provider_id || 'phone').slice(0, 80) || 'phone';
+    await run("UPDATE sms_messages SET status = 'sent', sent_at = ?, provider_id = ?, error = '', updated_at = ? WHERE id = ?", [now, providerId, now, id]);
+    res.json({ message: smsJson(await findSmsRow(space, id)) });
+  });
+
+  const smsMarkFailed = ah(async (req, res) => {
+    const space = await resolveSpace(req.user, req.query.space);
+    const id = idParam(req.params.id);
+    const existing = await findSmsRow(space, id);
+    if (!existing) throw new ApiError(404, 'پیامک پیدا نشد.');
+    if ((existing.sender || 'panel') !== 'phone') throw new ApiError(409, 'این پیامک برای ارسال با گوشی ثبت نشده است.');
+    if (existing.status !== 'scheduled') throw new ApiError(409, 'فقط پیامک زمان‌بندی‌شده را می‌توان ناموفق علامت زد.');
+    const message = singleLine(req.body?.error || 'ارسال با گوشی ناموفق بود.').slice(0, 300) || 'ارسال با گوشی ناموفق بود.';
+    await run("UPDATE sms_messages SET status = 'failed', error = ?, updated_at = ? WHERE id = ?", [message, nowIso(), id]);
+    res.json({ message: smsJson(await findSmsRow(space, id)) });
   });
 
   const smsDispatch = ah(async (req, res) => {
@@ -2147,6 +2181,8 @@ function makeApp(db) {
   app.patch('/api/sms/:id', requireAuth, smsUpdate);
   app.post('/api/sms/:id/cancel', requireAuth, smsCancel);
   app.post('/api/sms/:id/retry', requireAuth, smsRetry);
+  app.post('/api/sms/:id/sent', requireAuth, smsMarkSent);
+  app.post('/api/sms/:id/failed', requireAuth, smsMarkFailed);
   app.delete('/api/sms/:id', requireAuth, smsDelete);
 
   /* ============================== API TOKENS ============================= */
@@ -2266,6 +2302,8 @@ function makeApp(db) {
         'PATCH /api/v1/sms/:id?space=personal',
         'POST /api/v1/sms/:id/cancel?space=personal',
         'POST /api/v1/sms/:id/retry?space=personal',
+        'POST /api/v1/sms/:id/sent?space=personal',
+        'POST /api/v1/sms/:id/failed?space=personal',
         'DELETE /api/v1/sms/:id?space=personal',
       ],
     });
@@ -2320,6 +2358,8 @@ function makeApp(db) {
   app.patch('/api/v1/sms/:id', smsUpdate);
   app.post('/api/v1/sms/:id/cancel', smsCancel);
   app.post('/api/v1/sms/:id/retry', smsRetry);
+  app.post('/api/v1/sms/:id/sent', smsMarkSent);
+  app.post('/api/v1/sms/:id/failed', smsMarkFailed);
   app.delete('/api/v1/sms/:id', smsDelete);
 
   app.locals.dispatchDueSms = dispatchDueSms;
@@ -2336,9 +2376,9 @@ function makeApp(db) {
 
   // Android app download (APK lives in the mobile/ folder).
   app.get('/download/daftarche-android.apk', (req, res) => {
-    const apkPath = path.join(__dirname, 'mobile', 'daftarche-android-1.1.2.apk');
+    const apkPath = path.join(__dirname, 'mobile', 'daftarche-android-1.1.3.apk');
     res.type('application/vnd.android.package-archive');
-    res.download(apkPath, 'daftarche-android-1.1.2.apk', (err) => {
+    res.download(apkPath, 'daftarche-android-1.1.3.apk', (err) => {
       if (err && !res.headersSent) res.status(404).type('text/plain').send('فایل برنامه پیدا نشد');
     });
   });

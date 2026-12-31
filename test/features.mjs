@@ -286,6 +286,35 @@ async function run() {
     assert.equal(list.data.count, 4);
   });
 
+  await step('sends SMS with the phone SIM (sender=phone) and reports the result', async () => {
+    const now = new Date().toISOString();
+    const created = await api('POST', `/api/v1/sms?${q}`, { phone: '09120001111', body: 'پیامک با گوشی من', scheduled_at: now, sender: 'phone' });
+    assert.equal(created.status, 201);
+    assert.equal(created.data.message.sender, 'phone');
+    assert.equal(created.data.message.status, 'scheduled');
+    const id = created.data.message.id;
+    // The server SMS panel must not send a message that belongs to the phone.
+    const dispatch = await api('POST', `/api/v1/sms/dispatch?${q}`, {});
+    assert.equal(dispatch.data.result.sent, 0);
+    let row = (await api('GET', `/api/v1/sms/${id}?${q}`)).data.message;
+    assert.equal(row.status, 'scheduled');
+    // A panel message cannot be marked sent through the phone endpoint.
+    assert.equal((await api('POST', `/api/v1/sms/${smsId}/sent?${q}`, {})).status, 409);
+    const sent = await api('POST', `/api/v1/sms/${id}/sent?${q}`, {});
+    assert.equal(sent.status, 200);
+    assert.equal(sent.data.message.status, 'sent');
+    assert.equal(sent.data.message.provider_id, 'phone');
+    assert.ok(sent.data.message.sent_at);
+    const another = await api('POST', `/api/v1/sms?${q}`, { phone: '09120002222', body: 'ناموفق', scheduled_at: now, sender: 'phone' });
+    const failed = await api('POST', `/api/v1/sms/${another.data.message.id}/failed?${q}`, { error: 'اعتبار سیم‌کارت تمام شد' });
+    assert.equal(failed.status, 200);
+    assert.equal(failed.data.message.status, 'failed');
+    assert.match(failed.data.message.error, /اعتبار/);
+    assert.equal((await api('POST', `/api/v1/sms?${q}`, { phone: '09120003333', body: 'x', sender: 'other' })).status, 400);
+    assert.equal((await api('DELETE', `/api/v1/sms/${id}?${q}`)).status, 200);
+    assert.equal((await api('DELETE', `/api/v1/sms/${another.data.message.id}?${q}`)).status, 200);
+  });
+
   await step('deleting categories and projects keeps tasks with links cleared', async () => {
     assert.equal((await api('DELETE', `/api/v1/projects/${projectId}?${q}`)).status, 200);
     let task = (await api('GET', `/api/v1/tasks/${taskId}?${q}`)).data.task;

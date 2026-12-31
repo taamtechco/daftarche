@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'notifications.dart';
 import 'sheets.dart';
+import 'sms_sender.dart';
 import 'utils.dart';
 import 'widgets.dart';
 
@@ -299,10 +301,24 @@ class _SmsScreenState extends State<SmsScreen> {
   String? _error;
   String _filter = 'all';
   bool _openedPreset = false;
+  SmsSendMode _mode = SmsSendMode.panel;
+  bool _smsPermission = false;
+  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
+    SmsSendSettings.load().then((mode) async {
+      final allowed = await PhoneSms.hasPermission();
+      if (!mounted) return;
+      setState(() {
+        _mode = mode;
+        _smsPermission = allowed;
+      });
+    });
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (mounted && SmsSendSettings.mode == SmsSendMode.phone) _load(silent: true);
+    });
     _load().then((_) {
       if (!_openedPreset && widget.presetContactId != null && mounted) {
         _openedPreset = true;
@@ -311,7 +327,13 @@ class _SmsScreenState extends State<SmsScreen> {
     });
   }
 
-  Future<void> _load() async {
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
     try {
       final results = await Future.wait([widget.client.listSms(widget.space.key), widget.client.listContacts(widget.space.key)]);
       if (!mounted) return;
@@ -321,22 +343,69 @@ class _SmsScreenState extends State<SmsScreen> {
         _configured = sms.configured;
         _provider = sms.provider;
         _contacts = results[1] as List<Contact>;
+        _mode = SmsSendSettings.mode;
         _error = null;
         _loading = false;
       });
+      final phoneMode = SmsSendSettings.mode == SmsSendMode.phone;
+      final allowed = await PhoneSms.hasPermission();
+      if (phoneMode) {
+        final result = await PhoneSmsDispatcher.dispatchDue(client: widget.client, spaceKey: widget.space.key, messages: _messages);
+        if (result.changed) {
+          final fresh = await widget.client.listSms(widget.space.key);
+          if (!mounted) return;
+          setState(() {
+            _messages = fresh.messages;
+            _configured = fresh.configured;
+            _provider = fresh.provider;
+          });
+        }
+      }
+      if (mounted && allowed != _smsPermission) setState(() => _smsPermission = allowed);
     } catch (e) {
-      if (mounted) setState(() {
+      if (mounted && !silent) setState(() {
         _error = apiErrorText(e);
         _loading = false;
       });
     }
   }
 
+  Future<void> _setMode(SmsSendMode mode) async {
+    if (mode == _mode) return;
+    await SmsSendSettings.setMode(mode);
+    if (!mounted) return;
+    setState(() => _mode = mode);
+    if (mode == SmsSendMode.phone) {
+      final ok = await PhoneSms.requestPermission();
+      final allowed = await PhoneSms.hasPermission();
+      if (!mounted) return;
+      setState(() => _smsPermission = allowed);
+      showAppSnack(context, ok ? 'ارسال با گوشی فعال شد و دسترسی پیامک داده شد.' : 'بدون اجازه پیامک، ارسال با گوشی ممکن نیست.', error: !ok);
+      await _load();
+    } else {
+      await _load();
+    }
+  }
+
+  Future<void> _grantPermission() async {
+    final ok = await PhoneSms.requestPermission();
+    final allowed = await PhoneSms.hasPermission();
+    if (!mounted) return;
+    setState(() => _smsPermission = allowed);
+    if (ok) await _load();
+    if (mounted) showAppSnack(context, ok ? 'دسترسی پیامک داده شد.' : 'دسترسی پیامک داده نشد.', error: !ok);
+  }
+
   Future<void> _compose([int? presetContactId]) async {
     final result = await showSmsForm(context, client: widget.client, space: widget.space, contacts: _contacts, presetContactId: presetContactId);
     if (result != null) {
       await _load();
-      if (mounted) showAppSnack(context, _configured ? 'پیامک زمان‌بندی شد و در زمان مقرر ارسال می‌شود.' : 'پیامک ذخیره و زمان‌بندی شد. بعد از تنظیم سرویس پیامک روی سرور، ارسال می‌شود.');
+      if (!mounted) return;
+      if (SmsSendSettings.mode == SmsSendMode.phone) {
+        showAppSnack(context, 'پیامک با گوشی شما ارسال می‌شود. اگر زمان آن نرسیده باشد، در زمان مقرر و با باز بودن برنامه ارسال می‌شود.');
+      } else {
+        showAppSnack(context, _configured ? 'پیامک زمان‌بندی شد و در زمان مقرر ارسال می‌شود.' : 'پیامک ذخیره و زمان‌بندی شد. بعد از تنظیم سرویس پیامک روی سرور، ارسال می‌شود.');
+      }
     }
   }
 
@@ -360,7 +429,12 @@ class _SmsScreenState extends State<SmsScreen> {
     try {
       await widget.client.retrySms(widget.space.key, sms.id);
       await _load();
-      if (mounted) showAppSnack(context, _configured ? 'ارسال دوباره زمان‌بندی شد.' : 'پیامک دوباره زمان‌بندی شد؛ اما سرویس پیامک سرور هنوز تنظیم نشده است.');
+      if (!mounted) return;
+      if (SmsSendSettings.mode == SmsSendMode.phone) {
+        showAppSnack(context, 'ارسال دوباره با گوشی شما انجام می‌شود.');
+      } else {
+        showAppSnack(context, _configured ? 'ارسال دوباره زمان‌بندی شد.' : 'پیامک دوباره زمان‌بندی شد؛ اما سرویس پیامک سرور هنوز تنظیم نشده است.');
+      }
     } catch (e) {
       if (mounted) showAppSnack(context, apiErrorText(e), error: true);
     }
@@ -393,6 +467,15 @@ class _SmsScreenState extends State<SmsScreen> {
   @override
   Widget build(BuildContext context) {
     final shown = _filter == 'all' ? _messages : _messages.where((m) => m.status == _filter).toList();
+    final phoneMode = _mode == SmsSendMode.phone;
+    final active = phoneMode ? _smsPermission : _configured;
+    final bannerText = phoneMode
+        ? (_smsPermission
+            ? 'ارسال با گوشی خودتان فعال است. پیامک‌ها با سیم‌کارت همین گوشی به‌صورت خودکار ارسال می‌شوند. برنامه باید در زمان ارسال باز باشد. هزینه پیامک روی سیم‌کارت شما حساب می‌شود.'
+            : 'برای ارسال با گوشی خودتان، اجازه ارسال پیامک را بدهید.')
+        : (_configured
+            ? 'سرویس پیامک فعال است (${_provider == 'kavenegar' ? 'کاوه‌نگار' : _provider == 'webhook' ? 'وب‌هوک' : _provider}). پیامک‌های زمان‌بندی‌شده در زمان مقرر ارسال می‌شوند.'
+            : 'سرویس پیامک سرور هنوز تنظیم نشده است. پیامک‌ها ذخیره و زمان‌بندی می‌شوند، اما ارسال نمی‌شوند تا وقتی مدیر سرور کلید سرویس پیامک را در تنظیمات Render قرار دهد (راهنما در README).');
     return Scaffold(
       backgroundColor: kBg,
       appBar: AppBar(
@@ -412,23 +495,44 @@ class _SmsScreenState extends State<SmsScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: _configured ? kSoftGreen : const Color(0xFFFFF6E5),
+                      color: active ? kSoftGreen : const Color(0xFFFFF6E5),
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: _configured ? const Color(0xFFCBE6DD) : const Color(0xFFF1D9A6)),
+                      border: Border.all(color: active ? const Color(0xFFCBE6DD) : const Color(0xFFF1D9A6)),
                     ),
-                    child: Row(
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(_configured ? Icons.verified_rounded : Icons.info_outline_rounded, color: _configured ? kPrimary : const Color(0xFFB26A00), size: 20),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _configured
-                                ? 'سرویس پیامک فعال است (${_provider == 'kavenegar' ? 'کاوه‌نگار' : _provider == 'webhook' ? 'وب‌هوک' : _provider}). پیامک‌های زمان‌بندی‌شده در زمان مقرر ارسال می‌شوند.'
-                                : 'سرویس پیامک سرور هنوز تنظیم نشده است. پیامک‌ها ذخیره و زمان‌بندی می‌شوند، اما ارسال نمی‌شوند تا وقتی مدیر سرور کلید سرویس پیامک را در تنظیمات Render قرار دهد (راهنما در README).',
-                            style: TextStyle(fontSize: 12, color: _configured ? kPrimaryDark : const Color(0xFF8A5200), height: 1.7),
-                          ),
+                        ChoiceChipBar(
+                          selected: phoneMode ? 'phone' : 'panel',
+                          onSelected: (v) => _setMode(v == 'phone' ? SmsSendMode.phone : SmsSendMode.panel),
+                          options: const [
+                            (value: 'panel', label: 'پنل پیامکی (سرور)'),
+                            (value: 'phone', label: 'گوشی خودم (سیم‌کارت)'),
+                          ],
                         ),
+                        const SizedBox(height: 10),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(active ? Icons.verified_rounded : Icons.info_outline_rounded, color: active ? kPrimary : const Color(0xFFB26A00), size: 20),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                bannerText,
+                                style: TextStyle(fontSize: 12, color: active ? kPrimaryDark : const Color(0xFF8A5200), height: 1.7),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (phoneMode && !_smsPermission)
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TextButton.icon(
+                              onPressed: _grantPermission,
+                              icon: const Icon(Icons.lock_open_rounded, size: 17),
+                              label: const Text('دادن اجازه پیامک'),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -484,6 +588,10 @@ class _SmsScreenState extends State<SmsScreen> {
               StatusPill(label: smsStatusLabels[sms.status] ?? sms.status, color: color, small: true),
               const SizedBox(width: 6),
               if (sms.kind == 'task_status') const StatusPill(label: 'وضعیت کار', color: Color(0xFF7C3AED), small: true),
+              if (sms.sender == 'phone') ...const [
+                SizedBox(width: 6),
+                StatusPill(label: 'گوشی من', color: Color(0xFF0E7490), small: true),
+              ],
             ],
           ),
           const SizedBox(height: 9),
