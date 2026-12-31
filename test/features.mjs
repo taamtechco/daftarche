@@ -8,11 +8,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { startTestDatabase } from './testdb.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.FEATURES_PORT || 3198);
 const BASE = `http://127.0.0.1:${PORT}`;
-const DB_PATH = path.join(os.tmpdir(), `daftarche-features-${process.pid}-${Date.now()}.db`);
+let testDb = null;
 let server = null;
 let log = '';
 
@@ -23,7 +24,7 @@ async function start() {
       ...process.env,
       PORT: String(PORT),
       HOST: '127.0.0.1',
-      DATABASE_URL: `file:${DB_PATH}`,
+      DATABASE_URL: testDb.url,
       TURSO_DATABASE_URL: '',
       TURSO_AUTH_TOKEN: '',
       TURSO_DATABASE_URL: '',
@@ -90,6 +91,7 @@ async function step(name, fn) {
 
 async function run() {
   console.log(`Daftarche feature test — ${BASE}`);
+  testDb = await startTestDatabase('features');
   await start();
   const c = new Client();
   assert.equal((await c.post('/api/auth/register', { name: 'تست', email: 'features@example.com', password: 'password123' })).status, 201);
@@ -322,9 +324,5 @@ try {
   process.exitCode = 1;
 } finally {
   await stop().catch(() => {});
-  for (const suffix of ['', '-shm', '-wal']) {
-    try {
-      fs.rmSync(`${DB_PATH}${suffix}`, { force: true });
-    } catch {}
-  }
+  if (testDb) await testDb.stop().catch(() => {});
 }

@@ -21,15 +21,16 @@ The UI is in Persian and RTL. The code and this README are in English.
 Requirements: Node.js 20 or newer (tested on Node 24).
 
 ```bash
-npm install
-npm start
+export DATABASE_URL='postgres://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require'
+npm install          # also generates the Prisma client
+npm start            # applies prisma/migrations, then starts the server
 # open http://localhost:3000
 ```
 
-Data is stored in `data/app.db` (SQLite through libSQL) and survives restarts. Override the folder with `DATA_DIR`.
+The server database is PostgreSQL (Prisma Postgres) through Prisma. The schema and migrations live in `prisma/`. The connection string comes only from `DATABASE_URL`; never commit it. The Flutter app in `mobile/` still keeps its own offline SQLite database on the phone.
 
 ```bash
-npm test   # end-to-end smoke test: starts the real server on a temporary DB
+npm test   # end-to-end tests: starts a temporary local PostgreSQL, runs migrations, then tests the API
 ```
 
 ## Environment variables
@@ -38,10 +39,7 @@ npm test   # end-to-end smoke test: starts the real server on a temporary DB
 | --- | --- | --- |
 | `PORT` | `3000` | HTTP port. |
 | `HOST` | `0.0.0.0` | Bind address. |
-| `DATA_DIR` | `data` | Folder for the local SQLite file when no hosted database is configured. |
-| `TURSO_DATABASE_URL` | — | Hosted libSQL/Turso URL (`libsql://...`). When set, the app uses it instead of the local file. |
-| `TURSO_AUTH_TOKEN` | — | Token for the Turso database. |
-| `DATABASE_URL` | — | Explicit libSQL URL override (`file:...` or `libsql://...`). |
+| `DATABASE_URL` | — (required) | PostgreSQL connection string for the server (Prisma Postgres pooled URL works). |
 | `PUBLIC_BASE_URL` | derived from the request | Public URL used in invite links, e.g. `https://daftarche.onrender.com`. |
 | `ALLOWED_ORIGINS` | — | Optional comma-separated list of extra browser origins allowed for cookie-authenticated writes. Normally not needed. |
 | `SMS_PROVIDER` | — | SMS provider. Set to `kavenegar` together with `KAVENEGAR_API_KEY` to send real SMS. |
@@ -50,38 +48,30 @@ npm test   # end-to-end smoke test: starts the real server on a temporary DB
 | `SMS_WEBHOOK_URL` | — | Alternative to Kavenegar: the server POSTs `{ "to": "...", "message": "..." }` as JSON to this URL for each due SMS. Any 2xx response counts as sent. |
 | `SMS_WEBHOOK_TOKEN` | — | Optional bearer token sent to `SMS_WEBHOOK_URL`. |
 
-## Deploy for free (Render + Turso)
+## Deploy (Render + Prisma Postgres)
 
-This is the recommended free setup. It needs no credit card and keeps data when the free web service sleeps or redeploys.
-
-1. **Create a Turso database** at <https://app.turso.tech> (free plan).
-   - Copy the database URL (`libsql://...`).
-   - Create an auth token for it (Dashboard → Tokens, or `turso db tokens create <db-name>`).
+1. **Create a Prisma Postgres database** and copy its pooled connection string.
 2. **Put this folder in a GitHub repository** (private is fine). `render.yaml` is already included.
 3. **Create a Render Blueprint** at <https://dashboard.render.com> → **New** → **Blueprint** → pick the repository → **Apply**.
-   - Render reads `render.yaml` and asks for two values:
-     - `TURSO_DATABASE_URL`
-     - `TURSO_AUTH_TOKEN`
-   - Apply and wait for the first deploy.
+   - Render reads `render.yaml` and asks for one value: `DATABASE_URL`.
+   - Apply and wait for the first deploy. `npm start` applies `prisma/migrations` before the server starts.
 4. Open the service URL Render gives you, for example `https://daftarche.onrender.com`.
 
 Notes:
 
-- Render's free web service sleeps after about 15 minutes without traffic. The next visit wakes it in roughly a minute. Data is safe in Turso.
-- You can also skip the Blueprint and make a normal Render **Web Service**: build `npm ci`, start `npm start`, health check `/healthz`, and set the same two environment variables.
+- Render's free web service sleeps after about 15 minutes without traffic. The next visit wakes it in roughly a minute. Data is safe in Prisma Postgres.
+- You can also skip the Blueprint and make a normal Render **Web Service**: build `npm ci && npx prisma generate`, start `npm start`, health check `/healthz`, and set `DATABASE_URL`.
 - After the first deploy, log in, open the space menu, and check that invite links use the Render URL. If your proxy rewrites the hostname, set `PUBLIC_BASE_URL` to the public URL as well.
 
-### Alternative: any Docker host with a persistent disk
+### Alternative: any Docker host
 
-No Turso account is needed in this mode; the SQLite file lives on a mounted volume.
+`DATABASE_URL` is still required; the container keeps no local database.
 
 ```bash
 docker build -t daftarche .
-docker run -d --name daftarche -p 3000:3000 -v daftarche-data:/data \
-  -e PUBLIC_BASE_URL=https://your.domain daftarche
+docker run -d --name daftarche -p 3000:3000 \
+  -e DATABASE_URL='postgres://...' -e PUBLIC_BASE_URL=https://your.domain daftarche
 ```
-
-The container stores the database at `/data/app.db`. For a public URL, put it behind an HTTPS reverse proxy (Caddy, Nginx, the host's built-in proxy, etc.).
 
 ## JSON API for Buffy
 
@@ -264,7 +254,8 @@ curl -s -X DELETE "$BASE/api/v1/tasks/12?space=team:3" \
 
 ```
 server.js              Express app: auth, sessions, spaces, invites, contacts, tasks, tokens, API v1
-db.js                  libSQL/SQLite connection + schema
+db.js                  Prisma Client (PostgreSQL) connection layer
+prisma/schema.prisma   PostgreSQL schema; prisma/migrations holds the SQL migration
 public/index.html      Persian RTL single-page UI
 public/app.js          Frontend logic (no build step, ES modules)
 public/jalali.js       Jalali date conversion and formatting
@@ -273,8 +264,8 @@ public/manifest.webmanifest, public/sw.js, public/icons/, public/fonts/
 test/smoke.mjs         End-to-end HTTP smoke test
 test/features.mjs      API tests for projects, categories, reminders and SMS
 mobile/                Flutter Android app
-render.yaml            Free Render Blueprint (needs Turso env vars)
-Dockerfile             Alternative container deploy with a persistent /data volume
+render.yaml            Render Blueprint (needs DATABASE_URL)
+Dockerfile             Alternative container deploy
 ```
 
 ## Scope and known limits

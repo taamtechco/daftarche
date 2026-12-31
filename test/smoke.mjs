@@ -9,11 +9,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { startTestDatabase } from './testdb.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.SMOKE_PORT || 3199);
 const BASE = `http://127.0.0.1:${PORT}`;
-const DB_PATH = path.join(os.tmpdir(), `daftarche-smoke-${process.pid}-${Date.now()}.db`);
+let testDb = null;
 
 let server = null;
 let serverLog = '';
@@ -27,7 +28,7 @@ async function startServer() {
       ...process.env,
       PORT: String(PORT),
       HOST: '127.0.0.1',
-      DATABASE_URL: `file:${DB_PATH}`,
+      DATABASE_URL: testDb.url,
       // Always use the temporary test database, never a hosted database from the shell.
       TURSO_DATABASE_URL: '',
       TURSO_AUTH_TOKEN: '',
@@ -137,6 +138,7 @@ async function step(name, fn) {
 
 async function run() {
   console.log(`دفترچه smoke test — ${BASE}`);
+  testDb = await startTestDatabase('smoke');
   await startServer();
 
   /* ------------------------------ 1. PWA shell ----------------------------- */
@@ -736,11 +738,5 @@ try {
   process.exitCode = 1;
 } finally {
   await stopServer().catch(() => {});
-  for (const suffix of ['', '-shm', '-wal']) {
-    try {
-      fs.rmSync(`${DB_PATH}${suffix}`, { force: true });
-    } catch {
-      /* ignore cleanup errors */
-    }
-  }
+  if (testDb) await testDb.stop().catch(() => {});
 }
