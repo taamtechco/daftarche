@@ -3,11 +3,23 @@
 import { useState } from 'react';
 import ContactsScreen from './ContactsScreen';
 import TasksScreen from './TasksScreen';
+import NotesScreen from './NotesScreen';
+import ProjectsScreen from './ProjectsScreen';
+import CategoriesScreen from './CategoriesScreen';
+import RemindersScreen from './RemindersScreen';
 
-const TABS = ['مخاطب‌ها', 'کارها'];
+const TABS = ['مخاطب‌ها', 'کارها', 'یادداشت‌ها', 'پروژه‌ها', 'دسته‌ها', 'یادآورها'];
 
 export default function TabbedShell({ onLogout }: { onLogout: () => void }) {
   const [active, setActive] = useState(0);
+  const screens = [
+    <ContactsScreen key="contacts" />,
+    <TasksScreen key="tasks" />,
+    <NotesScreen key="notes" />,
+    <ProjectsScreen key="projects" />,
+    <CategoriesScreen key="categories" />,
+    <RemindersScreen key="reminders" />,
+  ];
   return (
     <main className="shell">
       <header className="header">
@@ -21,7 +33,7 @@ export default function TabbedShell({ onLogout }: { onLogout: () => void }) {
           </button>
         ))}
       </nav>
-      {active === 0 ? <ContactsScreen onLogout={onLogout} embedded /> : <TasksScreen />}
+      {screens[active]}
     </main>
   );
 }
