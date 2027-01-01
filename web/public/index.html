@@ -1,0 +1,817 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>دفترچه | مخاطبان و کارها</title>
+  <meta name="description" content="دفترچه؛ مخاطبان و کارهای روزمره، ساده و همیشه همراه. ساخته‌شده برای گوشی.">
+  <meta name="theme-color" content="#167a63">
+  <meta name="color-scheme" content="light">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="دفترچه">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="preload" href="/fonts/vazirmatn-arabic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- Boot / loading screen -->
+  <div id="bootScreen" class="boot" aria-live="polite">
+    <div class="boot-mark brand-mark brand-mark-lg" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><rect x="4.5" y="2.8" width="15" height="18.4" rx="4.2" fill="#fff"/><circle cx="12" cy="9.6" r="2.35" fill="#167a63"/><path d="M8.1 16.5c.45-2.15 1.85-3.3 3.9-3.3s3.45 1.15 3.9 3.3" fill="#167a63"/></svg>
+    </div>
+    <strong class="boot-title">دفترچه</strong>
+    <span class="boot-text"><span class="spinner" aria-hidden="true"></span> در حال بارگذاری…</span>
+  </div>
+
+  <!-- Auth -->
+  <div id="authView" class="auth" hidden>
+    <div class="auth-wrap">
+      <div class="auth-brand">
+        <div class="brand-mark brand-mark-lg" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="4.5" y="2.8" width="15" height="18.4" rx="4.2" fill="#fff"/><circle cx="12" cy="9.6" r="2.35" fill="#167a63"/><path d="M8.1 16.5c.45-2.15 1.85-3.3 3.9-3.3s3.45 1.15 3.9 3.3" fill="#167a63"/></svg>
+        </div>
+        <h1>دفترچه</h1>
+        <p>مخاطبان و کارها، ساده و همیشه همراه</p>
+      </div>
+
+      <div class="auth-card">
+        <div id="authInvite" class="invite-banner" hidden></div>
+
+        <div class="segmented" role="tablist" aria-label="ورود یا ثبت‌نام">
+          <button type="button" id="authTabLogin" data-auth-mode="login" role="tab" aria-selected="true" class="is-active">ورود</button>
+          <button type="button" id="authTabRegister" data-auth-mode="register" role="tab" aria-selected="false">ثبت‌نام</button>
+        </div>
+
+        <form id="authForm" novalidate>
+          <div class="field" id="authNameField" hidden>
+            <label for="authName">نام</label>
+            <input id="authName" name="name" type="text" autocomplete="name" maxlength="80" placeholder="مثلاً امین">
+          </div>
+          <div class="field">
+            <label for="authEmail">ایمیل</label>
+            <input id="authEmail" name="email" type="email" dir="ltr" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" placeholder="name@example.com">
+          </div>
+          <div class="field">
+            <label for="authPassword">رمز عبور</label>
+            <div class="password-wrap">
+              <input id="authPassword" name="password" type="password" autocomplete="current-password" maxlength="200" placeholder="رمز عبور">
+              <button type="button" id="authPwToggle" class="pw-toggle" aria-label="نمایش رمز عبور" aria-pressed="false"></button>
+            </div>
+            <p class="helper" id="authPwHint" hidden>رمز عبور باید حداقل ۸ کاراکتر باشد.</p>
+          </div>
+          <div id="authError" class="form-error" role="alert" hidden></div>
+          <button type="submit" id="authSubmit" class="btn btn-primary btn-block">ورود به دفترچه</button>
+        </form>
+
+        <p class="auth-foot">اطلاعات هر حساب فقط برای خودتان است.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- App -->
+  <div id="appView" class="app" hidden data-space-type="personal">
+    <div class="top-shell">
+      <header class="app-header">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="4.5" y="2.8" width="15" height="18.4" rx="4.2" fill="#fff"/><circle cx="12" cy="9.6" r="2.35" fill="#167a63"/><path d="M8.1 16.5c.45-2.15 1.85-3.3 3.9-3.3s3.45 1.15 3.9 3.3" fill="#167a63"/></svg>
+          </span>
+          <span class="brand-text"><strong>دفترچه</strong><span>مخاطبان و کارها</span></span>
+        </div>
+        <button type="button" id="headerAccountBtn" class="avatar-btn" aria-label="رفتن به تنظیمات"><span class="avatar" id="headerAvatar">‌</span></button>
+      </header>
+
+      <button type="button" id="spaceBar" class="space-bar" data-type="personal" aria-haspopup="dialog" aria-controls="spaceModal" title="تغییر فضا">
+        <span class="space-bar-icon" id="spaceBarIcon" aria-hidden="true"></span>
+        <span class="space-bar-text">
+          <span class="space-bar-label">فضای فعال</span>
+          <strong class="space-bar-name" id="spaceBarName">فضای شخصی</strong>
+        </span>
+        <span class="space-bar-meta" id="spaceBarMeta">فقط خودتان</span>
+        <span class="space-bar-chevron" id="spaceBarChevron" aria-hidden="true"></span>
+      </button>
+    </div>
+
+    <main class="content" id="mainContent">
+      <div id="appNotice" class="notice" role="status" hidden>
+        <span id="appNoticeText"></span>
+        <button type="button" id="appNoticeClose" aria-label="بستن پیام">×</button>
+      </div>
+
+      <!-- Contacts -->
+      <section id="view-contacts" class="view" aria-labelledby="contactsHeading">
+        <div class="view-head">
+          <div>
+            <h1 id="contactsHeading">مخاطبان</h1>
+            <p class="view-sub" id="contactsCount"></p>
+          </div>
+        </div>
+
+        <div class="search-box">
+          <span class="search-icon" id="searchIcon" aria-hidden="true"></span>
+          <input id="contactSearch" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="جست‌وجو در نام، شماره، شرکت یا برچسب" aria-label="جست‌وجوی مخاطبان">
+          <button type="button" id="contactSearchClear" class="search-clear" aria-label="پاک کردن جست‌وجو" hidden>×</button>
+        </div>
+
+        <div id="contactsList" class="card-list" aria-live="polite"></div>
+      </section>
+
+      <!-- Tasks -->
+      <section id="view-tasks" class="view" aria-labelledby="tasksHeading" hidden>
+        <div class="view-head">
+          <div>
+            <h1 id="tasksHeading">کارها</h1>
+            <p class="view-sub" id="tasksSub"></p>
+          </div>
+        </div>
+
+        <div class="search-box">
+          <span class="search-icon" id="taskSearchIcon" aria-hidden="true"></span>
+          <input id="taskSearch" type="search" inputmode="search" autocomplete="off" placeholder="جست‌وجوی کار: عنوان، مسئول، پروژه یا برچسب" aria-label="جست‌وجوی کارها">
+        </div>
+
+        <div class="filter-chips" id="taskFilters" role="group" aria-label="فیلتر کارها">
+          <button type="button" class="chip" data-task-filter="open" aria-pressed="true">باز <span class="chip-count" id="countOpen">۰</span></button>
+          <button type="button" class="chip" data-task-filter="all" aria-pressed="false">همه <span class="chip-count" id="countAll">۰</span></button>
+          <button type="button" class="chip" data-task-filter="done" aria-pressed="false">انجام‌شده <span class="chip-count" id="countDone">۰</span></button>
+          <button type="button" class="chip" data-task-filter="cancelled" aria-pressed="false">لغو شده <span class="chip-count" id="countCancelled">۰</span></button>
+          <button type="button" class="chip" data-task-filter="todo" aria-pressed="false">برای انجام</button>
+          <button type="button" class="chip" data-task-filter="in_progress" aria-pressed="false">در حال انجام</button>
+          <button type="button" class="chip" data-task-filter="waiting" aria-pressed="false">در انتظار</button>
+        </div>
+
+        <div class="filter-selects">
+          <select id="taskFilterProject" aria-label="فیلتر پروژه"><option value="">همه پروژه‌ها</option></select>
+          <select id="taskFilterCategory" aria-label="فیلتر دسته‌بندی"><option value="">همه دسته‌بندی‌ها</option></select>
+          <select id="taskFilterTag" aria-label="فیلتر برچسب"><option value="">همه برچسب‌ها</option></select>
+        </div>
+
+        <div id="tasksList" class="card-list" aria-live="polite"></div>
+      </section>
+
+      <!-- Projects -->
+      <section id="view-projects" class="view" aria-labelledby="projectsHeading" hidden>
+        <div class="view-head">
+          <div>
+            <h1 id="projectsHeading">پروژه‌ها</h1>
+            <p class="view-sub" id="projectsSub"></p>
+          </div>
+        </div>
+
+        <div class="filter-chips" id="projectFilters" role="group" aria-label="فیلتر پروژه‌ها">
+          <button type="button" class="chip" data-project-filter="open" aria-pressed="true">باز <span class="chip-count" id="projectCountOpen">۰</span></button>
+          <button type="button" class="chip" data-project-filter="all" aria-pressed="false">همه <span class="chip-count" id="projectCountAll">۰</span></button>
+          <button type="button" class="chip" data-project-filter="planned" aria-pressed="false">برنامه‌ریزی‌شده</button>
+          <button type="button" class="chip" data-project-filter="active" aria-pressed="false">فعال</button>
+          <button type="button" class="chip" data-project-filter="on_hold" aria-pressed="false">متوقف‌شده</button>
+          <button type="button" class="chip" data-project-filter="done" aria-pressed="false">تمام‌شده</button>
+        </div>
+
+        <div id="projectsList" class="card-list" aria-live="polite"></div>
+      </section>
+
+      <!-- Reminders -->
+      <section id="view-reminders" class="view" aria-labelledby="remindersHeading" hidden>
+        <div class="view-head">
+          <div>
+            <h1 id="remindersHeading">یادآورها</h1>
+            <p class="view-sub" id="remindersSub"></p>
+          </div>
+          <button type="button" id="enableNotifyBtn" class="btn btn-soft btn-small">اعلان مرورگر</button>
+        </div>
+
+        <div class="filter-chips" id="reminderFilters" role="group" aria-label="فیلتر یادآورها">
+          <button type="button" class="chip" data-reminder-filter="open" aria-pressed="true">پیش‌رو <span class="chip-count" id="reminderCountOpen">۰</span></button>
+          <button type="button" class="chip" data-reminder-filter="all" aria-pressed="false">همه <span class="chip-count" id="reminderCountAll">۰</span></button>
+          <button type="button" class="chip" data-reminder-filter="done" aria-pressed="false">انجام‌شده <span class="chip-count" id="reminderCountDone">۰</span></button>
+        </div>
+
+        <div id="remindersList" class="card-list" aria-live="polite"></div>
+      </section>
+
+      <!-- SMS -->
+      <section id="view-sms" class="view" aria-labelledby="smsHeading" hidden>
+        <div class="view-head">
+          <div>
+            <h1 id="smsHeading">پیامک‌ها</h1>
+            <p class="view-sub" id="smsSub"></p>
+          </div>
+        </div>
+
+        <div id="smsNotice" class="notice" hidden></div>
+
+        <div class="filter-chips" id="smsFilters" role="group" aria-label="فیلتر پیامک‌ها">
+          <button type="button" class="chip" data-sms-filter="all" aria-pressed="true">همه <span class="chip-count" id="smsCountAll">۰</span></button>
+          <button type="button" class="chip" data-sms-filter="scheduled" aria-pressed="false">زمان‌بندی‌شده</button>
+          <button type="button" class="chip" data-sms-filter="sent" aria-pressed="false">ارسال‌شده</button>
+          <button type="button" class="chip" data-sms-filter="failed" aria-pressed="false">ناموفق</button>
+          <button type="button" class="chip" data-sms-filter="canceled" aria-pressed="false">لغو‌شده</button>
+        </div>
+
+        <div id="smsList" class="card-list" aria-live="polite"></div>
+      </section>
+
+      <!-- Notes -->
+      <section id="view-notes" class="view" aria-labelledby="notesHeading" hidden>
+        <div class="view-head">
+          <div>
+            <h1 id="notesHeading">یادداشت‌ها</h1>
+            <p class="view-sub" id="notesSub"></p>
+          </div>
+          <button type="button" id="newNoteBtn" class="btn btn-primary btn-small">+ یادداشت جدید</button>
+        </div>
+
+        <p class="helper" style="margin:0 0 10px;">پس از ثبت سوال در یک یادداشت، در چت Buffy بگویید «تحلیل یادداشت‌ها» تا تحلیل شود و جواب در همان یادداشت ذخیره شود.</p>
+        <div id="notesList" class="card-list" aria-live="polite"></div>
+      </section>
+
+      <!-- Settings -->
+      <section id="view-settings" class="view" aria-labelledby="settingsHeading" hidden>
+        <div class="view-head">
+          <div>
+            <h1 id="settingsHeading">تنظیمات</h1>
+            <p class="view-sub">حساب، تیم‌ها و دسترسی Buffy</p>
+          </div>
+        </div>
+
+        <div id="settingsProfile" class="card profile-card"></div>
+
+        <section class="settings-section" aria-labelledby="categoriesHeading">
+          <div class="section-head">
+            <div>
+              <h2 id="categoriesHeading">دسته‌بندی‌ها</h2>
+              <p>دسته‌بندی کارها و پروژه‌ها</p>
+            </div>
+            <div class="head-actions">
+              <button type="button" id="newTaskCategory" class="btn btn-soft btn-small">+ دسته‌بندی کار</button>
+              <button type="button" id="newProjectCategory" class="btn btn-soft btn-small">+ دسته‌بندی پروژه</button>
+            </div>
+          </div>
+          <div id="settingsCategories"></div>
+        </section>
+
+        <section class="settings-section" aria-labelledby="teamsHeading">
+          <div class="section-head">
+            <div>
+              <h2 id="teamsHeading">تیم‌ها و اشتراک‌گذاری</h2>
+              <p>مخاطبان و کارهای مشترک با دوستان</p>
+            </div>
+            <button type="button" id="settingsNewTeam" class="btn btn-soft btn-small">+ تیم جدید</button>
+          </div>
+          <div id="settingsTeams"></div>
+        </section>
+
+        <section class="settings-section" aria-labelledby="apiHeading">
+          <div class="section-head">
+            <div>
+              <h2 id="apiHeading">دسترسی Buffy به API</h2>
+              <p><span dir="ltr">Buffy</span> با این توکن از طریق HTTP مخاطبان و کارهای شما را می‌خواند و تغییر می‌دهد.</p>
+            </div>
+          </div>
+          <div class="card api-card">
+            <div class="api-base">
+              <span>آدرس پایه API</span>
+              <code id="apiBaseUrl" dir="ltr"></code>
+              <button type="button" class="icon-btn" data-action="copy-base-url" aria-label="کپی آدرس پایه API"></button>
+            </div>
+            <p class="helper api-auth-hint">هدر احراز هویت: <code dir="ltr">Authorization: Bearer &lt;token&gt;</code></p>
+            <form id="tokenForm" class="inline-form" novalidate>
+              <input id="tokenName" type="text" maxlength="60" autocomplete="off" placeholder="نام توکن، مثلاً Buffy" aria-label="نام توکن">
+              <button type="submit" id="tokenSubmit" class="btn btn-primary">ساخت توکن</button>
+            </form>
+            <p id="tokenError" class="field-error" role="alert" hidden></p>
+            <div id="newTokenBox" class="new-token" hidden></div>
+            <div id="tokensList" class="token-list"></div>
+          </div>
+        </section>
+
+        <section class="settings-section" aria-labelledby="installHeading">
+          <h2 id="installHeading">نصب روی گوشی</h2>
+          <div class="card install-card">
+            <p>دفترچه را می‌توانید مثل یک برنامه روی صفحه اصلی گوشی نصب کنید و مستقیم باز کنید.</p>
+            <a class="btn btn-primary" href="/download/daftarche-android.apk" download>دانلود اپ اندروید (APK)</a>
+            <p class="helper">فایل APK را روی گوشی اندروید باز کنید تا برنامه «دفترچه» نصب شود.</p>
+            <button type="button" id="installBtn" class="btn btn-soft" hidden>نصب وب‌اپ</button>
+            <p class="helper" id="installHelp">در آیفون: در سافاری دکمه اشتراک‌گذاری را بزنید و «افزودن به صفحه اصلی» را انتخاب کنید.</p>
+          </div>
+        </section>
+
+        <button type="button" id="logoutBtn" class="btn btn-danger-outline btn-block">خروج از حساب</button>
+        <p class="settings-foot">دفترچه · نسخه ۱.۰</p>
+      </section>
+    </main>
+
+    <button type="button" id="fab" class="fab" aria-label="افزودن مورد جدید">
+      <span id="fabIcon" aria-hidden="true"></span><span id="fabLabel">مخاطب جدید</span>
+    </button>
+
+    <nav class="bottom-nav" aria-label="بخش‌های برنامه">
+      <button type="button" class="nav-btn is-active" data-tab="contacts" aria-current="page">
+        <span id="navIconContacts" aria-hidden="true"></span><span>مخاطبان</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="tasks">
+        <span id="navIconTasks" aria-hidden="true"></span><span>کارها</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="projects">
+        <span id="navIconProjects" aria-hidden="true"></span><span>پروژه‌ها</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="reminders">
+        <span id="navIconReminders" aria-hidden="true"></span><span>یادآورها</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="sms">
+        <span id="navIconSms" aria-hidden="true"></span><span>پیامک</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="notes">
+        <span id="navIconNotes" aria-hidden="true"></span><span>یادداشت‌ها</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="settings">
+        <span id="navIconSettings" aria-hidden="true"></span><span>بیشتر</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Space switcher sheet -->
+  <div class="modal-backdrop" id="spaceModal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="spaceModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="spaceModalTitle">انتخاب فضا</h2>
+        <button type="button" class="icon-btn" data-close-modal="spaceModal" aria-label="بستن"></button>
+      </div>
+      <p class="sheet-desc">هر فضا مخاطبان و کارهای جداگانه دارد. فضای شخصی فقط برای خودتان است؛ اعضای تیم، فضای آن تیم را می‌بینند و ویرایش می‌کنند.</p>
+      <div id="spaceList" class="space-list"></div>
+      <div id="pendingInvitesBox"></div>
+      <div id="spaceTeamManageBox"></div>
+      <button type="button" id="spaceNewTeam" class="btn btn-soft btn-block">+ ساخت تیم جدید</button>
+    </div>
+  </div>
+
+  <!-- Contact form sheet -->
+  <div class="modal-backdrop" id="contactModal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="contactModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="contactModalTitle">مخاطب جدید</h2>
+        <button type="button" class="icon-btn" data-close-modal="contactModal" aria-label="بستن"></button>
+      </div>
+      <form id="contactForm" novalidate>
+        <div class="field">
+          <label for="contactName">نام <span class="req">*</span></label>
+          <input id="contactName" type="text" maxlength="100" autocomplete="name" placeholder="نام و نام خانوادگی">
+          <p class="field-error" data-error-for="name" hidden></p>
+        </div>
+        <div class="field">
+          <label for="contactPhone">شماره تلفن</label>
+          <input id="contactPhone" type="tel" dir="ltr" inputmode="tel" autocomplete="tel" maxlength="40" placeholder="0912 123 4567">
+          <p class="helper">با زدن دکمه تماس روی کارت مخاطب، شماره‌گیر گوشی باز می‌شود.</p>
+          <p class="field-error" data-error-for="phone" hidden></p>
+        </div>
+        <div class="field">
+          <label for="contactRole">شرکت یا سمت</label>
+          <input id="contactRole" type="text" maxlength="120" autocomplete="organization" placeholder="مثلاً مدیر محصول در شرکت نمونه">
+          <p class="field-error" data-error-for="company_role" hidden></p>
+        </div>
+        <div class="field">
+          <label for="contactTags">برچسب‌ها</label>
+          <input id="contactTags" type="text" maxlength="400" autocomplete="off" placeholder="خانواده، همکار، دوست">
+          <p class="helper">برچسب‌ها را با ویرگول جدا کنید.</p>
+          <p class="field-error" data-error-for="tags" hidden></p>
+        </div>
+        <div class="field">
+          <label for="contactNotes">یادداشت</label>
+          <textarea id="contactNotes" rows="3" maxlength="2000" placeholder="هر چیزی که خوب است به خاطر بسپارید"></textarea>
+          <p class="field-error" data-error-for="notes" hidden></p>
+        </div>
+        <div id="contactFormError" class="form-error" role="alert" hidden></div>
+        <div class="sheet-actions">
+          <button type="submit" id="contactSubmit" class="btn btn-primary">ذخیره مخاطب</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="contactModal">انصراف</button>
+        </div>
+        <button type="button" id="contactDelete" class="btn btn-danger-text" hidden>حذف مخاطب</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Task form sheet -->
+  <div class="modal-backdrop" id="taskModal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="taskModalTitle">کار جدید</h2>
+        <button type="button" class="icon-btn" data-close-modal="taskModal" aria-label="بستن"></button>
+      </div>
+      <form id="taskForm" novalidate>
+        <div class="field">
+          <label for="taskTitle">عنوان کار <span class="req">*</span></label>
+          <input id="taskTitle" type="text" maxlength="160" autocomplete="off" placeholder="مثلاً تماس با دکتر">
+          <p class="field-error" data-error-for="title" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="dueDateBtn">تاریخ سررسید <span class="optional">(اختیاری)</span></label>
+          <button type="button" id="dueDateBtn" class="date-trigger" aria-expanded="false" aria-controls="datePicker">
+            <span class="date-trigger-icon" id="dueDateIcon" aria-hidden="true"></span>
+            <span id="dueDateLabel">بدون تاریخ</span>
+            <span class="chev" id="dueDateChev" aria-hidden="true"></span>
+          </button>
+          <div id="datePicker" class="date-picker" hidden>
+            <div class="cal-head">
+              <button type="button" id="calPrev" class="icon-btn" aria-label="ماه قبل"></button>
+              <strong id="calTitle" aria-live="polite"></strong>
+              <button type="button" id="calNext" class="icon-btn" aria-label="ماه بعد"></button>
+            </div>
+            <div class="cal-weekdays" aria-hidden="true">
+              <span>ش</span><span>ی</span><span>د</span><span>س</span><span>چ</span><span>پ</span><span>ج</span>
+            </div>
+            <div id="calGrid" class="cal-grid"></div>
+            <div class="cal-quick">
+              <button type="button" data-date-quick="today">امروز</button>
+              <button type="button" data-date-quick="tomorrow">فردا</button>
+              <button type="button" data-date-quick="clear">بدون تاریخ</button>
+            </div>
+          </div>
+          <p class="field-error" data-error-for="due_date" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="taskStatus">وضعیت</label>
+          <select id="taskStatus">
+            <option value="todo">برای انجام</option>
+            <option value="in_progress">در حال انجام</option>
+            <option value="waiting">در انتظار</option>
+            <option value="done">انجام‌شده</option>
+            <option value="cancelled">لغو شده</option>
+          </select>
+          <p class="field-error" data-error-for="status" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="taskProject">پروژه <span class="optional">(اختیاری)</span></label>
+          <select id="taskProject">
+            <option value="">بدون پروژه</option>
+          </select>
+          <p class="field-error" data-error-for="project_id" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="taskCategory">دسته‌بندی کار <span class="optional">(اختیاری)</span></label>
+          <select id="taskCategory">
+            <option value="">بدون دسته‌بندی</option>
+          </select>
+          <p class="field-error" data-error-for="category_id" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="taskContact">مخاطب مرتبط <span class="optional">(اختیاری)</span></label>
+          <select id="taskContact">
+            <option value="">بدون مخاطب</option>
+          </select>
+          <p class="field-error" data-error-for="contact_id" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="taskAssignee">مسئول انجام <span class="optional">(اختیاری)</span></label>
+          <input id="taskAssignee" type="text" maxlength="80" autocomplete="off" placeholder="نام فردی که باید انجام دهد">
+          <p class="field-error" data-error-for="assignee" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="taskTags">برچسب‌ها <span class="optional">(اختیاری)</span></label>
+          <input id="taskTags" type="text" maxlength="400" autocomplete="off" placeholder="فوری، فروش، پیگیری">
+          <p class="helper">برچسب‌ها را با ویرگول جدا کنید.</p>
+          <p class="field-error" data-error-for="tags" hidden></p>
+        </div>
+
+        <div class="field">
+          <label class="check-field"><input type="checkbox" id="taskNotify"> ارسال پیامک هنگام تغییر وضعیت</label>
+          <p class="helper">اگر مخاطب شماره داشته باشد، با تغییر وضعیت یک پیامک برای او زمان‌بندی می‌شود.</p>
+          <p class="field-error" data-error-for="notify_on_status_change" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="taskSmsTemplate">متن پیامک وضعیت <span class="optional">(اختیاری)</span></label>
+          <textarea id="taskSmsTemplate" rows="3" maxlength="1000" placeholder="خالی بگذارید تا متن پیش‌فرض استفاده شود"></textarea>
+          <p class="helper">متغیرها: {name} نام مخاطب، {task} عنوان کار، {project} نام پروژه، {status} وضعیت جدید</p>
+          <p class="field-error" data-error-for="status_sms_template" hidden></p>
+        </div>
+
+        <div id="taskFormError" class="form-error" role="alert" hidden></div>
+        <div class="sheet-actions">
+          <button type="submit" id="taskSubmit" class="btn btn-primary">ذخیره کار</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="taskModal">انصراف</button>
+        </div>
+        <button type="button" id="taskDelete" class="btn btn-danger-text" hidden>حذف کار</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Project form sheet -->
+  <div class="modal-backdrop" id="projectModal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="projectModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="projectModalTitle">پروژه جدید</h2>
+        <button type="button" class="icon-btn" data-close-modal="projectModal" aria-label="بستن"></button>
+      </div>
+      <p class="sheet-desc">پروژه‌ها کارها را یک‌جا نگه می‌دارند.</p>
+      <form id="projectForm" novalidate>
+        <div class="field">
+          <label for="projectName">نام پروژه <span class="req">*</span></label>
+          <input id="projectName" type="text" maxlength="160" autocomplete="off" placeholder="مثلاً اپ موبایل">
+          <p class="field-error" data-error-for="name" hidden></p>
+        </div>
+        <div class="field">
+          <label for="projectDescription">توضیحات <span class="optional">(اختیاری)</span></label>
+          <textarea id="projectDescription" rows="3" maxlength="2000"></textarea>
+          <p class="field-error" data-error-for="description" hidden></p>
+        </div>
+        <div class="field">
+          <label for="projectStatus">وضعیت پروژه</label>
+          <select id="projectStatus">
+            <option value="planned">برنامه‌ریزی‌شده</option>
+            <option value="active">فعال</option>
+            <option value="on_hold">متوقف‌شده</option>
+            <option value="done">تمام‌شده</option>
+          </select>
+          <p class="field-error" data-error-for="status" hidden></p>
+        </div>
+        <div class="field">
+          <label for="projectCategory">دسته‌بندی پروژه <span class="optional">(اختیاری)</span></label>
+          <select id="projectCategory"><option value="">بدون دسته‌بندی</option></select>
+          <p class="field-error" data-error-for="category_id" hidden></p>
+        </div>
+        <div class="field">
+          <label for="projectDueBtn">تاریخ پایان <span class="optional">(اختیاری)</span></label>
+          <button type="button" id="projectDueBtn" class="date-trigger"><span class="date-trigger-icon" id="projectDueIcon" aria-hidden="true"></span><span id="projectDueLabel">بدون تاریخ</span></button>
+          <p class="field-error" data-error-for="due_date" hidden></p>
+        </div>
+        <div class="field">
+          <label for="projectContact">مخاطب مرتبط <span class="optional">(اختیاری)</span></label>
+          <select id="projectContact"><option value="">بدون مخاطب</option></select>
+          <p class="field-error" data-error-for="contact_id" hidden></p>
+        </div>
+        <div class="field">
+          <label for="projectTags">برچسب‌ها <span class="optional">(اختیاری)</span></label>
+          <input id="projectTags" type="text" maxlength="400" autocomplete="off" placeholder="مهم، توسعه، فروش">
+          <p class="helper">برچسب‌ها را با ویرگول جدا کنید.</p>
+          <p class="field-error" data-error-for="tags" hidden></p>
+        </div>
+        <div id="projectFormError" class="form-error" role="alert" hidden></div>
+        <div class="sheet-actions">
+          <button type="submit" id="projectSubmit" class="btn btn-primary">ذخیره پروژه</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="projectModal">انصراف</button>
+        </div>
+        <button type="button" id="projectDelete" class="btn btn-danger-text" hidden>حذف پروژه</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reminder form sheet -->
+  <div class="modal-backdrop" id="reminderModal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="reminderModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="reminderModalTitle">یادآور جدید</h2>
+        <button type="button" class="icon-btn" data-close-modal="reminderModal" aria-label="بستن"></button>
+      </div>
+      <form id="reminderForm" novalidate>
+        <div class="field">
+          <label for="reminderTitle">عنوان یادآور <span class="req">*</span></label>
+          <input id="reminderTitle" type="text" maxlength="160" autocomplete="off" placeholder="مثلاً تماس با مشتری">
+          <p class="field-error" data-error-for="title" hidden></p>
+        </div>
+        <div class="field">
+          <label for="reminderNote">توضیح <span class="optional">(اختیاری)</span></label>
+          <textarea id="reminderNote" rows="2" maxlength="1000"></textarea>
+          <p class="field-error" data-error-for="note" hidden></p>
+        </div>
+        <div class="field">
+          <label for="reminderDateBtn">زمان یادآور</label>
+          <button type="button" id="reminderDateBtn" class="date-trigger"><span class="date-trigger-icon" id="reminderDateIcon" aria-hidden="true"></span><span id="reminderDateLabel">انتخاب زمان</span></button>
+          <p class="field-error" data-error-for="remind_at" hidden></p>
+        </div>
+        <div class="field" id="reminderOnlyMeField" hidden>
+          <label class="check-field"><input type="checkbox" id="reminderOnlyMe"> فقط خودم ببینم</label>
+          <p class="helper">اگر تیک نزنید، همه اعضای تیم این یادآور را می‌بینند.</p>
+        </div>
+        <div id="reminderFormError" class="form-error" role="alert" hidden></div>
+        <div class="sheet-actions">
+          <button type="submit" id="reminderSubmit" class="btn btn-primary">ذخیره یادآور</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="reminderModal">انصراف</button>
+        </div>
+        <button type="button" id="reminderDelete" class="btn btn-danger-text" hidden>حذف یادآور</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- SMS form sheet -->
+  <div class="modal-backdrop" id="smsModal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="smsModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="smsModalTitle">پیامک جدید</h2>
+        <button type="button" class="icon-btn" data-close-modal="smsModal" aria-label="بستن"></button>
+      </div>
+      <form id="smsForm" novalidate>
+        <div class="field">
+          <label for="smsContact">مخاطب <span class="optional">(اختیاری)</span></label>
+          <select id="smsContact"><option value="">بدون مخاطب</option></select>
+          <p class="field-error" data-error-for="contact_id" hidden></p>
+        </div>
+        <div class="field">
+          <label for="smsPhone">شماره گیرنده</label>
+          <input id="smsPhone" type="tel" dir="ltr" inputmode="tel" maxlength="40" placeholder="09121234567">
+          <p class="helper">اگر مخاطب انتخاب کنید، شماره او خودکار پر می‌شود.</p>
+          <p class="field-error" data-error-for="phone" hidden></p>
+        </div>
+        <div class="field">
+          <label for="smsBody">متن پیامک <span class="req">*</span></label>
+          <textarea id="smsBody" rows="4" maxlength="1000" placeholder="متن پیامک را بنویسید"></textarea>
+          <p class="field-error" data-error-for="body" hidden></p>
+        </div>
+        <div class="field">
+          <label for="smsDateBtn">زمان ارسال</label>
+          <button type="button" id="smsDateBtn" class="date-trigger"><span class="date-trigger-icon" id="smsDateIcon" aria-hidden="true"></span><span id="smsDateLabel">انتخاب زمان</span></button>
+          <p class="field-error" data-error-for="scheduled_at" hidden></p>
+        </div>
+        <div id="smsFormError" class="form-error" role="alert" hidden></div>
+        <div class="sheet-actions">
+          <button type="submit" id="smsSubmit" class="btn btn-primary">ذخیره پیامک</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="smsModal">انصراف</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Category form sheet -->
+  <div class="modal-backdrop" id="categoryModal" hidden>
+    <div class="sheet sheet-small" role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="categoryModalTitle">دسته‌بندی جدید</h2>
+        <button type="button" class="icon-btn" data-close-modal="categoryModal" aria-label="بستن"></button>
+      </div>
+      <form id="categoryForm" novalidate>
+        <div class="field">
+          <label for="categoryKind">نوع</label>
+          <select id="categoryKind">
+            <option value="task">دسته‌بندی کارها</option>
+            <option value="project">دسته‌بندی پروژه‌ها</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="categoryName">نام دسته‌بندی <span class="req">*</span></label>
+          <input id="categoryName" type="text" maxlength="80" autocomplete="off" placeholder="مثلاً فروش">
+          <p class="field-error" data-error-for="name" hidden></p>
+        </div>
+        <div class="field">
+          <label for="categoryColor">رنگ</label>
+          <select id="categoryColor">
+            <option value="#167a63">سبز</option>
+            <option value="#2563eb">آبی</option>
+            <option value="#d97706">نارنجی</option>
+            <option value="#dc2626">قرمز</option>
+            <option value="#7c3aed">بنفش</option>
+            <option value="#0891b2">فیروزه‌ای</option>
+            <option value="#65a30d">زیتونی</option>
+            <option value="#db2777">صورتی</option>
+          </select>
+        </div>
+        <div id="categoryFormError" class="form-error" role="alert" hidden></div>
+        <div class="sheet-actions">
+          <button type="submit" id="categorySubmit" class="btn btn-primary">ذخیره دسته‌بندی</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="categoryModal">انصراف</button>
+        </div>
+        <button type="button" id="categoryDelete" class="btn btn-danger-text" hidden>حذف دسته‌بندی</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Note form sheet -->
+  <div class="modal-backdrop" id="noteModal" hidden>
+    <div class="sheet sheet-tall" role="dialog" aria-modal="true" aria-labelledby="noteModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="noteModalTitle">یادداشت جدید</h2>
+        <button type="button" class="icon-btn" data-close-modal="noteModal" aria-label="بستن"></button>
+      </div>
+      <form id="noteForm" novalidate>
+        <div class="field">
+          <label for="noteTitle">عنوان <span class="optional">(اختیاری)</span></label>
+          <input id="noteTitle" type="text" maxlength="200" autocomplete="off" placeholder="عنوان یادداشت">
+        </div>
+        <div class="field">
+          <label for="noteContent">متن</label>
+          <textarea id="noteContent" rows="6" maxlength="20000" placeholder="متن یادداشت..."></textarea>
+        </div>
+        <div class="field">
+          <label for="noteLink">لینک <span class="optional">(اختیاری)</span></label>
+          <input id="noteLink" type="url" autocomplete="off" placeholder="https://...">
+          <p class="field-error" data-error-for="link" hidden></p>
+        </div>
+        <div class="field">
+          <label>عکس <span class="optional">(اختیاری)</span></label>
+          <input id="noteImageFile" type="file" accept="image/*">
+          <img id="noteImagePreview" alt="" hidden style="max-width:100%;margin-top:8px;border-radius:8px;">
+          <button type="button" id="noteImageClear" class="btn btn-ghost btn-small" hidden>حذف عکس</button>
+        </div>
+        <div id="noteFormError" class="form-error" role="alert" hidden></div>
+        <div class="sheet-actions">
+          <button type="submit" id="noteSubmit" class="btn btn-primary">ذخیره یادداشت</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="noteModal">انصراف</button>
+        </div>
+        <button type="button" id="noteDelete" class="btn btn-danger-text" hidden>حذف یادداشت</button>
+      </form>
+
+      <div class="field" style="margin-top:12px;">
+        <label>هوش مصنوعی</label>
+        <div class="ai-box">
+          <input id="noteAiQuestion" type="text" placeholder="مثلاً: متنش را استخراج کن / تحلیلش کن / خلاصه کن">
+          <button type="button" id="noteAiBtn" class="btn btn-soft btn-small">تحلیل</button>
+        </div>
+        <div id="noteAiStatus" class="helper" hidden></div>
+        <div id="noteAiResult" class="ai-result" hidden></div>
+        <div id="noteAiHistory" class="ai-history"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shared Jalali date/time picker sheet -->
+  <div class="modal-backdrop" id="pickerModal" hidden>
+    <div class="sheet sheet-small" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="pickerTitle">انتخاب تاریخ</h2>
+        <button type="button" class="icon-btn" data-close-modal="pickerModal" aria-label="بستن"></button>
+      </div>
+      <div class="date-picker is-static">
+        <div class="cal-head">
+          <button type="button" id="pickerPrev" class="icon-btn" aria-label="ماه قبل"></button>
+          <strong id="pickerMonth" aria-live="polite"></strong>
+          <button type="button" id="pickerNext" class="icon-btn" aria-label="ماه بعد"></button>
+        </div>
+        <div class="cal-weekdays" aria-hidden="true"><span>ش</span><span>ی</span><span>د</span><span>س</span><span>چ</span><span>پ</span><span>ج</span></div>
+        <div id="pickerGrid" class="cal-grid"></div>
+      </div>
+      <div class="picker-time-row" id="pickerTimeRow" hidden>
+        <label>ساعت <select id="pickerHour"></select></label>
+        <label>دقیقه <select id="pickerMinute"></select></label>
+      </div>
+      <div class="sheet-actions">
+        <button type="button" id="pickerConfirm" class="btn btn-primary">تأیید</button>
+        <button type="button" id="pickerClear" class="btn btn-ghost" hidden>بدون تاریخ</button>
+        <button type="button" class="btn btn-ghost" data-close-modal="pickerModal">انصراف</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create team sheet -->
+  <div class="modal-backdrop" id="teamCreateModal" hidden>
+    <div class="sheet sheet-small" role="dialog" aria-modal="true" aria-labelledby="teamCreateTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="teamCreateTitle">ساخت تیم جدید</h2>
+        <button type="button" class="icon-btn" data-close-modal="teamCreateModal" aria-label="بستن"></button>
+      </div>
+      <p class="sheet-desc">اعضای تیم، مخاطبان و کارهای این فضا را می‌بینند و می‌توانند آن‌ها را ویرایش کنند. فضای شخصی شما جدا می‌ماند.</p>
+      <form id="teamCreateForm" novalidate>
+        <div class="field">
+          <label for="teamName">نام تیم</label>
+          <input id="teamName" type="text" maxlength="80" autocomplete="off" placeholder="مثلاً خانواده یا تیم کاری">
+          <p class="field-error" data-error-for="name" hidden></p>
+        </div>
+        <div id="teamCreateError" class="form-error" role="alert" hidden></div>
+        <div class="sheet-actions">
+          <button type="submit" id="teamCreateSubmit" class="btn btn-primary">ساخت تیم</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="teamCreateModal">انصراف</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Manage team sheet (dynamic) -->
+  <div class="modal-backdrop" id="teamManageModal" hidden>
+    <div class="sheet sheet-tall" role="dialog" aria-modal="true" aria-labelledby="teamManageTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="teamManageTitle">مدیریت تیم</h2>
+        <button type="button" class="icon-btn" data-close-modal="teamManageModal" aria-label="بستن"></button>
+      </div>
+      <div id="teamManageBody"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <span id="toastText"></span>
+    <button type="button" id="toastAction" class="toast-action" hidden></button>
+  </div>
+  <div id="srLive" class="sr-only" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

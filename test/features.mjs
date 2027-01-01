@@ -18,7 +18,7 @@ let server = null;
 let log = '';
 
 async function start() {
-  server = spawn(process.execPath, ['server.js'], {
+  server = spawn(process.execPath, ['dist/main.js'], {
     cwd: ROOT,
     env: {
       ...process.env,

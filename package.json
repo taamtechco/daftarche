@@ -3,24 +3,36 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "دفترچه — a small Persian, RTL, mobile-first contacts and tasks PWA",
+  "description": "دفترچه — NestJS backend + Next.js web app",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "start": "prisma migrate deploy && node server.js",
-    "dev": "node --watch server.js",
+    "build": "nest build",
+    "start": "prisma migrate deploy && node dist/main",
+    "start:dev": "nest start --watch",
+    "dev": "nest start --watch",
     "postinstall": "prisma generate",
     "db:deploy": "prisma migrate deploy",
-    "test": "node test/smoke.mjs && node test/features.mjs"
+    "test": "npm run build && node test/smoke.mjs && node test/features.mjs"
   },
   "dependencies": {
+    "@nestjs/common": "^12.0.1",
+    "@nestjs/core": "^12.0.1",
+    "@nestjs/platform-express": "^12.0.1",
     "@prisma/client": "^6.19.0",
-    "express": "^4.22.3",
-    "prisma": "^6.19.0"
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1"
   },
   "devDependencies": {
-    "@libsql/client": "^0.18.0",
-    "embedded-postgres": "^17.12.0-beta.19"
+    "@nestjs/cli": "^12.0.0",
+    "@nestjs/schematics": "^12.0.0",
+    "@nestjs/testing": "^12.0.1",
+    "@types/express": "^5.0.0",
+    "@types/node": "^24.0.0",
+    "embedded-postgres": "^17.12.0-beta.19",
+    "prisma": "^6.19.0",
+    "source-map-support": "^0.5.21",
+    "typescript": "^6.0.2"
   }
 }
