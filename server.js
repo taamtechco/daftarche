@@ -2364,6 +2364,21 @@ function makeApp(db) {
 
   app.locals.dispatchDueSms = dispatchDueSms;
 
+  // External cron (for example cron-job.org) can call this to send due SMS
+  // messages while the app is not open and wake the web service. The timer in
+  // startServer() already does this while the service is awake.
+  app.post('/api/cron/sms', ah(async (req, res) => {
+    const secret = singleLine(process.env.CRON_SECRET || '');
+    if (!secret) throw new ApiError(503, 'CRON_SECRET روی سرور تنظیم نشده است.');
+    const header = singleLine(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const given = singleLine(header || req.query.token || '');
+    const a = Buffer.from(given);
+    const b = Buffer.from(secret);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new ApiError(401, 'توکن کرون درست نیست.');
+    const result = await dispatchDueSms(50);
+    res.json({ ok: true, result, sms: smsConfig() });
+  }));
+
   /* ============================ HEALTH + STATIC ========================== */
 
   app.get(
@@ -2376,9 +2391,9 @@ function makeApp(db) {
 
   // Android app download (APK lives in the mobile/ folder).
   app.get('/download/daftarche-android.apk', (req, res) => {
-    const apkPath = path.join(__dirname, 'mobile', 'daftarche-android-1.1.3.apk');
+    const apkPath = path.join(__dirname, 'mobile', 'daftarche-android-1.1.4.apk');
     res.type('application/vnd.android.package-archive');
-    res.download(apkPath, 'daftarche-android-1.1.3.apk', (err) => {
+    res.download(apkPath, 'daftarche-android-1.1.4.apk', (err) => {
       if (err && !res.headersSent) res.status(404).type('text/plain').send('فایل برنامه پیدا نشد');
     });
   });
@@ -2440,14 +2455,12 @@ export async function startServer(options = {}) {
   const server = app.listen(port, host, () => {
     console.log(`[daftarche] listening on http://${host}:${port}`);
   });
-  let smsTimer = null;
-  if (smsConfig().configured) {
-    smsTimer = setInterval(() => {
-      app.locals.dispatchDueSms(50).catch((error) => console.error('[daftarche] sms dispatch:', error));
-    }, 30000);
-    smsTimer.unref();
+  // Sends due SMS messages on the server, independently of the Android app.
+  let smsTimer = setInterval(() => {
     app.locals.dispatchDueSms(50).catch((error) => console.error('[daftarche] sms dispatch:', error));
-  }
+  }, 30000);
+  smsTimer.unref();
+  app.locals.dispatchDueSms(50).catch((error) => console.error('[daftarche] sms dispatch:', error));
   const shutdown = () => {
     if (smsTimer) clearInterval(smsTimer);
     server.close(() => {

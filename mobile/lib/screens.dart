@@ -347,6 +347,7 @@ class _SmsScreenState extends State<SmsScreen> {
         _error = null;
         _loading = false;
       });
+      await PhoneSms.syncSchedule(_messages, spaceKey: widget.space.key);
       final phoneMode = SmsSendSettings.mode == SmsSendMode.phone;
       final allowed = await PhoneSms.hasPermission();
       if (phoneMode) {
@@ -359,6 +360,7 @@ class _SmsScreenState extends State<SmsScreen> {
             _configured = fresh.configured;
             _provider = fresh.provider;
           });
+          await PhoneSms.syncSchedule(_messages, spaceKey: widget.space.key);
         }
       }
       if (mounted && allowed != _smsPermission) setState(() => _smsPermission = allowed);
@@ -402,7 +404,7 @@ class _SmsScreenState extends State<SmsScreen> {
       await _load();
       if (!mounted) return;
       if (SmsSendSettings.mode == SmsSendMode.phone) {
-        showAppSnack(context, 'پیامک با گوشی شما ارسال می‌شود. اگر زمان آن نرسیده باشد، در زمان مقرر و با باز بودن برنامه ارسال می‌شود.');
+        showAppSnack(context, 'پیامک با گوشی شما در زمان مقرر ارسال می‌شود، حتی اگر برنامه بسته باشد.');
       } else {
         showAppSnack(context, _configured ? 'پیامک زمان‌بندی شد و در زمان مقرر ارسال می‌شود.' : 'پیامک ذخیره و زمان‌بندی شد. بعد از تنظیم سرویس پیامک روی سرور، ارسال می‌شود.');
       }
@@ -471,7 +473,7 @@ class _SmsScreenState extends State<SmsScreen> {
     final active = phoneMode ? _smsPermission : _configured;
     final bannerText = phoneMode
         ? (_smsPermission
-            ? 'ارسال با گوشی خودتان فعال است. پیامک‌ها با سیم‌کارت همین گوشی به‌صورت خودکار ارسال می‌شوند. برنامه باید در زمان ارسال باز باشد. هزینه پیامک روی سیم‌کارت شما حساب می‌شود.'
+            ? 'ارسال با گوشی خودتان فعال است. پیامک‌ها با سیم‌کارت همین گوشی در زمان مقرر ارسال می‌شوند، حتی اگر برنامه بسته باشد. هزینه پیامک روی سیم‌کارت شما حساب می‌شود.'
             : 'برای ارسال با گوشی خودتان، اجازه ارسال پیامک را بدهید.')
         : (_configured
             ? 'سرویس پیامک فعال است (${_provider == 'kavenegar' ? 'کاوه‌نگار' : _provider == 'webhook' ? 'وب‌هوک' : _provider}). پیامک‌های زمان‌بندی‌شده در زمان مقرر ارسال می‌شوند.'

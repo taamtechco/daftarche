@@ -291,7 +291,7 @@ What it does:
 - Categories: separate tabs for task categories and project categories, with colors.
 - Reminders: add/edit/delete, Jalali date and time, local notifications. In a team space choose «فقط برای خودم» or «برای همه اعضای تیم».
 - SMS screen: separate from reminders. Compose with a contact or a manual number, text and send date/time; edit/cancel scheduled messages; retry failed/cancelled ones. Status-change SMS messages also appear here and can be edited while still scheduled.
-- SMS send method: at the top of the SMS screen choose **«پنل پیامکی (سرور)»** (the server sends through Kavenegar or your webhook) or **«گوشی خودم (سیم‌کارت)»** (the app sends the SMS itself with the phone's SIM card). When you pick «گوشی خودم», the app asks for the SMS permission right there; if it is denied, a **«دادن اجازه پیامک»** button asks again. Messages with this method are sent automatically when their time arrives while the app is open; the normal SMS cost is charged by your mobile operator. You can switch the method at any time; the next message you save uses the selected method.
+- SMS send method: at the top of the SMS screen choose **«پنل پیامکی (سرور)»** (the server sends through Kavenegar or your webhook) or **«گوشی خودم (سیم‌کارت)»** (the app sends the SMS itself with the phone's SIM card). When you pick «گوشی خودم», the app asks for the SMS permission right there; if it is denied, a **«دادن اجازه پیامک»** button asks again. Messages with this method are sent automatically at their scheduled time by an Android alarm, even when the app is closed (the phone must be on; after a reboot the alarms are restored). The normal SMS cost is charged by your mobile operator. You can switch the method at any time; the next message you save uses the selected method.
 - Bottom tabs: امروز، کارها، پروژه‌ها، مخاطبان، بیشتر. Switch between personal and team spaces from the top bar.
 
 ### Build the APK
@@ -329,7 +329,11 @@ Install the APK on Android by opening it on the phone and allowing install from 
 4. Save and let Render redeploy. The SMS screen then shows that the SMS service is active; otherwise it shows a banner that messages are stored but not sent.
 5. To send with your own phone instead, open the SMS screen in the Android app and choose «گوشی خودم (سیم‌کارت)». No server SMS provider is needed for that method.
 
-Each SMS row has a `sender` field: `panel` (server SMS panel) or `phone` (the Android app sends it with the phone's SIM). The server dispatch timer only sends `panel` rows; `phone` rows wait until the app marks them `sent` or `failed`.
+Each SMS row has a `sender` field: `panel` (server SMS panel) or `phone` (the Android app sends it with the phone's SIM). The server dispatch timer only sends `panel` rows; `phone` rows wait until the phone marks them `sent` or `failed`.
+
+### Scheduled SMS service (server)
+
+The server sends every due `sender=panel` SMS without opening the app: a timer runs every 30 seconds while the service is awake. On Render's free plan the web service sleeps after some idle minutes. To wake it and send due messages, set `CRON_SECRET` on Render and call `POST https://daftarche.onrender.com/api/cron/sms` with header `Authorization: Bearer <CRON_SECRET>` every 1–5 minutes from any external cron service (for example cron-job.org). The endpoint returns `{ ok, result, sms }`.
 
 ### Reminder and SMS API additions
 

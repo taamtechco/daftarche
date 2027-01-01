@@ -8,6 +8,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
+
 class MainActivity : FlutterActivity() {
     private val channelName = "ir.daftarche/sms"
     private val smsPermissionRequest = 4701
@@ -19,6 +20,30 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "hasPermission" -> result.success(hasSmsPermission())
+                    "syncSchedule" -> {
+                        try {
+                            val space = call.argument<String>("space") ?: "personal"
+                            val raw = call.argument<List<*>>("messages") ?: emptyList<Any>()
+                            val items = raw.mapNotNull { entry ->
+                                val map = entry as? Map<*, *> ?: return@mapNotNull null
+                                val item = HashMap<String, Any?>()
+                                for ((key, value) in map) item[key.toString()] = value
+                                item
+                            }
+                            SmsScheduler.sync(this, space, items)
+                            result.success(true)
+                        } catch (error: Exception) {
+                            result.error("SCHEDULE_FAILED", error.message ?: "زمان‌بندی پیامک ناموفق بود.", null)
+                        }
+                    }
+                    "clearSchedule" -> {
+                        try {
+                            SmsScheduler.clear(this)
+                            result.success(true)
+                        } catch (error: Exception) {
+                            result.error("SCHEDULE_FAILED", error.message ?: "پاک کردن زمان‌بندی ناموفق بود.", null)
+                        }
+                    }
                     "requestPermission" -> requestSmsPermission(result)
                     "send" -> {
                         val phone = call.argument<String>("phone") ?: ""

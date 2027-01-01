@@ -56,6 +56,29 @@ class PhoneSms {
   static Future<void> send({required String phone, required String body}) async {
     await _channel.invokeMethod('send', {'phone': phone, 'body': body});
   }
+
+  /// Hands the scheduled phone-sent messages to Android's AlarmManager so they
+  /// are still sent at their time when the app is closed.
+  static Future<void> syncSchedule(List<SmsMessage> messages, {required String spaceKey}) async {
+    try {
+      final active = messages
+          .where((m) => m.sender == 'phone' && m.status == 'scheduled')
+          .map((m) => {
+                'id': m.id,
+                'phone': m.phone,
+                'body': m.body,
+                'at': m.scheduledAt.millisecondsSinceEpoch,
+              })
+          .toList();
+      await _channel.invokeMethod('syncSchedule', {'space': spaceKey, 'messages': active});
+    } catch (_) {}
+  }
+
+  static Future<void> clearSchedule() async {
+    try {
+      await _channel.invokeMethod('clearSchedule');
+    } catch (_) {}
+  }
 }
 
 class PhoneSmsDispatchResult {

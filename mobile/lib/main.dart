@@ -11,7 +11,11 @@ import 'widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await NotificationService.init(askPermissions: false);
+  try {
+    await NotificationService.init(askPermissions: false);
+  } catch (_) {
+    // A notification plugin problem must never stop the app from opening.
+  }
   runApp(const DaftarcheApp());
 }
 
@@ -83,6 +87,7 @@ class _DaftarcheAppState extends State<DaftarcheApp> {
   Future<void> _logout() async {
     final client = _client;
     await NotificationService.cancelAllReminderSlots();
+    await PhoneSms.clearSchedule();
     if (client != null) await client.logout();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('dc_mode');
@@ -455,6 +460,7 @@ class _HomeShellState extends State<HomeShell> {
         _refreshing = false;
       });
       await NotificationService.syncReminders(_space, reminders, _myUserId);
+      await PhoneSms.syncSchedule(smsResult.messages, spaceKey: key);
       if (!_afterFirstLoad) {
         _afterFirstLoad = true;
         await NotificationService.init(askPermissions: true);
