@@ -8,6 +8,9 @@ export function toLatinDigits(value: any) {
     .replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d)));
 }
 
+export function normalizeEmail(value: any) { return typeof value === 'string' ? value.trim().toLowerCase() : ''; }
+export function isValidEmail(email: any) { return typeof email === 'string' && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email); }
+
 export function singleLine(value: any) {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
 }
