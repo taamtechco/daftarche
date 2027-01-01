@@ -7,7 +7,8 @@ async function bootstrap() {
   const db: any = await openDatabase();
   const legacyApp: any = makeApp(db);
   const app = await NestFactory.create(AppModule);
-  app.use(legacyApp);
+  // Legacy Express app handles the routes not yet migrated to Nest modules.
+  app.use((req: any, res: any, next: any) => legacyApp(req, res, next));
 
   const dispatch = legacyApp?.locals?.dispatchDueSms;
   if (typeof dispatch === 'function') {
