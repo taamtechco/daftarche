@@ -26,10 +26,21 @@ export function useSession() {
     return res;
   };
 
+  const register = async (name: string, email: string, password: string) => {
+    const res = await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ name, email, password }) });
+    if (res.status === 200 || res.status === 201) {
+      // auto login
+      const l = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+      if (l.status === 200) setUser((l.data as any).user);
+      return l.status === 200 ? l : res;
+    }
+    return res;
+  };
+
   const logout = async () => {
     await api('/api/auth/logout', { method: 'POST' });
     setUser(null);
   };
 
-  return { user, loading, login, logout };
+  return { user, loading, login, register, logout };
 }

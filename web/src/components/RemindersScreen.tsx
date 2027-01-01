@@ -2,73 +2,145 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
+import DatePicker from './DatePicker';
+import { formatJalali } from '../lib/jalali';
 
-type Reminder = { id: number; title: string; due_at: string; status: string };
-
-export default function RemindersScreen() {
-  const [reminders, setReminders] = useState<Reminder[]>([]);
+export default function RemindersScreen({ spaceKey }: { spaceKey: string }) {
+  const [reminders, setReminders] = useState<any[]>([]);
+  const [filter, setFilter] = useState('open');
   const [error, setError] = useState<string | null>(null);
-  const [title, setTitle] = useState('');
-  const [dueAt, setDueAt] = useState('');
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editTitle, setEditTitle] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<any>(null);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [form, setForm] = useState({ title: '', note: '', remind_at: '', only_me: false });
+  const [fieldErrors, setFieldErrors] = useState<any>({});
+  const [saving, setSaving] = useState(false);
+  const isTeam = spaceKey.startsWith('team:');
 
-  const load = () => {
-    api('/api/reminders?space=personal').then((res) => {
-      if (res.status === 200) setReminders((res.data as any)?.reminders || []);
-      else setError('بارگذاری یادآورها ناموفق بود.');
-    });
+  const load = async () => {
+    const res = await api(`/api/reminders?space=${spaceKey}&status=${filter}`);
+    if (res.status === 200) { setReminders((res.data as any)?.reminders || []); setError(null); }
+    else setError('بارگذاری یادآورها ناموفق بود.');
   };
-  useEffect(load, []);
+  useEffect(() => { load(); }, [spaceKey, filter]);
 
-  const create = async (e: React.FormEvent) => {
+  const openNew = () => { setEditing(null); setForm({ title: '', note: '', remind_at: '', only_me: false }); setFieldErrors({}); setModalOpen(true); };
+  const openEdit = (r: any) => { setEditing(r); setForm({ title: r.title, note: r.note || '', remind_at: r.remind_at ? r.remind_at.slice(0, 16) : '', only_me: !!r.only_me }); setFieldErrors({}); setModalOpen(true); };
+
+  const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
-    const res = await api('/api/reminders?space=personal', { method: 'POST', body: JSON.stringify({ title, due_at: dueAt || new Date().toISOString() }) });
-    if (res.status === 201) { setTitle(''); setDueAt(''); load(); }
-    else setError((res.data as any)?.error || 'ایجاد ناموفق بود.');
+    setSaving(true);
+    setFieldErrors({});
+    const body: any = { title: form.title.trim(), note: form.note, remind_at: form.remind_at, only_me: form.only_me };
+    const url = editing ? `/api/reminders/${editing.id}?space=${spaceKey}` : `/api/reminders?space=${spaceKey}`;
+    const res = await api(url, { method: editing ? 'PATCH' : 'POST', body: JSON.stringify(body) });
+    setSaving(false);
+    if (res.status === 200 || res.status === 201) { setModalOpen(false); load(); }
+    else if ((res.data as any)?.fields) setFieldErrors((res.data as any)?.fields);
+    else setError((res.data as any)?.error || 'ذخیره ناموفق بود.');
   };
-
   const remove = async (id: number) => {
-    const res = await api(`/api/reminders/${id}?space=personal`, { method: 'DELETE' });
-    if (res.status === 200 || res.status === 204) load();
+    if (!confirm('حذف شود؟')) return;
+    const res = await api(`/api/reminders/${id}?space=${spaceKey}`, { method: 'DELETE' });
+    if (res.status === 200) load();
     else setError((res.data as any)?.error || 'حذف ناموفق بود.');
   };
-
-  const saveEdit = async (id: number) => {
-    const res = await api(`/api/reminders/${id}?space=personal`, { method: 'PATCH', body: JSON.stringify({ title: editTitle }) });
-    if (res.status === 200) { setEditingId(null); load(); }
-    else setError((res.data as any)?.error || 'ویرایش ناموفق بود.');
+  const toggleDone = async (r: any) => {
+    await api(`/api/reminders/${r.id}?space=${spaceKey}`, { method: 'PATCH', body: JSON.stringify({ done: !r.done }) });
+    load();
   };
 
   return (
-    <section className="card-list" aria-live="polite">
-      {error && <p>{error}</p>}
-      <form onSubmit={create} className="inline-form">
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان یادآور" />
-        <input value={dueAt} onChange={(e) => setDueAt(e.target.value)} placeholder="زمان (ISO)" />
-        <button type="submit">افزودن</button>
-      </form>
-      {reminders.length === 0 && !error && <p className="empty-state">یادآوری ثبت نشده است.</p>}
-      <ul>
-        {reminders.map((r) => (
-          <li key={r.id}>
-            {editingId === r.id ? (
-              <>
-                <input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
-                <button onClick={() => saveEdit(r.id)}>ذخیره</button>
-                <button onClick={() => setEditingId(null)}>لغو</button>
-              </>
-            ) : (
-              <>
-                <strong>{r.title}</strong> — {r.status} ({r.due_at})
-                <button onClick={() => { setEditingId(r.id); setEditTitle(r.title); }}>ویرایش</button>
-                <button onClick={() => remove(r.id)}>حذف</button>
-              </>
-            )}
-          </li>
+    <section className="view">
+      <div className="view-head">
+        <div><h1>یادآورها</h1><p className="view-sub">{reminders.length} یادآور</p></div>
+        <button type="button" className="btn btn-primary btn-small" onClick={openNew}>+ یادآور جدید</button>
+      </div>
+      <div className="filter-chips">
+        {[
+          { v: 'open', l: 'پیش‌رو' },
+          { v: 'all', l: 'همه' },
+          { v: 'done', l: 'انجام‌شده' },
+        ].map((f) => (
+          <button key={f.v} type="button" className={`chip ${filter === f.v ? 'is-active' : ''}`} onClick={() => setFilter(f.v)}>{f.l}</button>
         ))}
-      </ul>
+      </div>
+      {error && <p className="form-error">{error}</p>}
+      <div className="card-list" aria-live="polite">
+        {reminders.length === 0 && !error && <p className="empty-state">یادآوری ثبت نشده است.</p>}
+        {reminders.map((r) => (
+          <div key={r.id} className={`card reminder-card ${r.done ? 'is-done' : ''}`}>
+            <div className="reminder-top">
+              <button type="button" className={`check ${r.done ? 'checked' : ''}`} onClick={() => toggleDone(r)} />
+              <div>
+                <strong>{r.title}</strong>
+                {r.note && <p className="helper">{r.note}</p>}
+                <span className="due">{r.remind_at ? formatJalali(r.remind_at.slice(0, 10)) + ' ' + r.remind_at.slice(11, 16) : ''}</span>
+                {r.only_me && <span className="tag">فقط خودم</span>}
+              </div>
+              <div>
+                <button type="button" className="icon-btn" onClick={() => openEdit(r)} />
+                <button type="button" className="icon-btn danger" onClick={() => remove(r.id)} />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {modalOpen && (
+        <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
+          <div className="sheet sheet-tall" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-handle" aria-hidden="true" />
+            <div className="sheet-head">
+              <h2>{editing ? 'ویرایش یادآور' : 'یادآور جدید'}</h2>
+              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="بستن" />
+            </div>
+            <form onSubmit={save} noValidate>
+              <div className="field">
+                <label>عنوان یادآور *</label>
+                <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={160} />
+                {fieldErrors.title && <p className="field-error">{fieldErrors.title}</p>}
+              </div>
+              <div className="field">
+                <label>توضیح</label>
+                <textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} rows={2} maxLength={1000} />
+              </div>
+              <div className="field">
+                <label>زمان یادآور</label>
+                <button type="button" className="date-trigger" onClick={() => setDatePickerOpen(true)}>
+                  <span className="date-trigger-icon" aria-hidden="true" />
+                  <span>{form.remind_at || 'انتخاب زمان'}</span>
+                </button>
+                {fieldErrors.remind_at && <p className="field-error">{fieldErrors.remind_at}</p>}
+              </div>
+              {isTeam && (
+                <div className="field">
+                  <label className="check-field">
+                    <input type="checkbox" checked={form.only_me} onChange={(e) => setForm({ ...form, only_me: e.target.checked })} />
+                    فقط خودم ببینم
+                  </label>
+                  <p className="helper">اگر تیک نزنید، همه اعضای تیم این یادآور را می‌بینند.</p>
+                </div>
+              )}
+              {fieldErrors && Object.keys(fieldErrors).length > 0 && <div className="form-error">لطفاً خطاهای فرم را برطرف کنید.</div>}
+              <div className="sheet-actions">
+                <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? '...' : 'ذخیره یادآور'}</button>
+                <button type="button" className="btn btn-ghost" onClick={() => setModalOpen(false)}>انصراف</button>
+              </div>
+              {editing && (
+                <button type="button" className="btn btn-danger-text" onClick={async () => { await remove(editing.id); setModalOpen(false); }}>حذف یادآور</button>
+              )}
+            </form>
+            {datePickerOpen && (
+              <div className="modal-backdrop" onClick={() => setDatePickerOpen(false)}>
+                <div className="sheet sheet-small" onClick={(e) => e.stopPropagation()}>
+                  <DatePicker value={form.remind_at} onChange={(v) => setForm({ ...form, remind_at: v })} withTime onClose={() => setDatePickerOpen(false)} />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

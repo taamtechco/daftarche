@@ -3,75 +3,107 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 
-type Category = { id: number; name: string; kind: string };
+const COLORS = ['#167a63','#2563eb','#d97706','#dc2626','#7c3aed','#0891b2','#65a30d','#db2777'];
 
-export default function CategoriesScreen() {
-  const [categories, setCategories] = useState<Category[]>([]);
+export default function CategoriesScreen({ spaceKey }: { spaceKey: string }) {
+  const [kind, setKind] = useState<'task' | 'project'>('task');
+  const [categories, setCategories] = useState<any[]>([]);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<any>(null);
+  const [form, setForm] = useState({ name: '', color: COLORS[0], kind: 'task' as 'task' | 'project' });
   const [error, setError] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState('task');
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editName, setEditName] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  const load = () => {
-    api('/api/categories?space=personal').then((res) => {
-      if (res.status === 200) setCategories((res.data as any)?.categories || []);
-      else setError('بارگذاری دسته‌ها ناموفق بود.');
-    });
+  const load = async () => {
+    const res = await api(`/api/categories?space=${spaceKey}&kind=${kind}`);
+    if (res.status === 200) { setCategories((res.data as any)?.categories || []); setError(null); }
+    else setError('بارگذاری ناموفق بود.');
   };
-  useEffect(load, []);
+  useEffect(() => { load(); }, [spaceKey, kind]);
 
-  const create = async (e: React.FormEvent) => {
+  const openNew = () => { setEditing(null); setForm({ name: '', color: COLORS[0], kind }); setModalOpen(true); };
+  const openEdit = (c: any) => { setEditing(c); setForm({ name: c.name, color: c.color, kind: c.kind }); setModalOpen(true); };
+
+  const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
-    const res = await api('/api/categories?space=personal', { method: 'POST', body: JSON.stringify({ name, kind }) });
-    if (res.status === 201) { setName(''); load(); }
-    else setError((res.data as any)?.error || 'ایجاد ناموفق بود.');
+    setSaving(true);
+    const body: any = { name: form.name.trim(), color: form.color, kind: form.kind };
+    const url = editing ? `/api/categories/${editing.id}?space=${spaceKey}` : `/api/categories?space=${spaceKey}`;
+    const res = await api(url, { method: editing ? 'PATCH' : 'POST', body: JSON.stringify(body) });
+    setSaving(false);
+    if (res.status === 200 || res.status === 201) { setModalOpen(false); load(); }
+    else setError((res.data as any)?.error || 'ذخیره ناموفق بود.');
   };
-
   const remove = async (id: number) => {
-    const res = await api(`/api/categories/${id}?space=personal`, { method: 'DELETE' });
-    if (res.status === 200 || res.status === 204) load();
+    if (!confirm('حذف شود؟')) return;
+    const res = await api(`/api/categories/${id}?space=${spaceKey}`, { method: 'DELETE' });
+    if (res.status === 200) load();
     else setError((res.data as any)?.error || 'حذف ناموفق بود.');
   };
 
-  const saveEdit = async (id: number) => {
-    const res = await api(`/api/categories/${id}?space=personal`, { method: 'PATCH', body: JSON.stringify({ name: editName }) });
-    if (res.status === 200) { setEditingId(null); load(); }
-    else setError((res.data as any)?.error || 'ویرایش ناموفق بود.');
-  };
-
   return (
-    <section className="card-list" aria-live="polite">
-      {error && <p>{error}</p>}
-      <form onSubmit={create} className="inline-form">
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="نام دسته" />
-        <select value={kind} onChange={(e) => setKind(e.target.value)}>
-          <option value="task">کار</option>
-          <option value="project">پروژه</option>
-        </select>
-        <button type="submit">افزودن</button>
-      </form>
-      {categories.length === 0 && !error && <p className="empty-state">دسته‌ای ثبت نشده است.</p>}
-      <ul>
+    <section className="view">
+      <div className="view-head">
+        <div><h1>دسته‌بندی‌ها</h1><p className="view-sub">{categories.length} دسته</p></div>
+        <button type="button" className="btn btn-primary btn-small" onClick={openNew}>+ دسته‌بندی جدید</button>
+      </div>
+      <div className="filter-chips">
+        <button type="button" className={`chip ${kind === 'task' ? 'is-active' : ''}`} onClick={() => setKind('task')}>دسته‌بندی کارها</button>
+        <button type="button" className={`chip ${kind === 'project' ? 'is-active' : ''}`} onClick={() => setKind('project')}>دسته‌بندی پروژه‌ها</button>
+      </div>
+      {error && <p className="form-error">{error}</p>}
+      <div className="card-list">
+        {categories.length === 0 && !error && <p className="empty-state">دسته‌بندی‌ای ثبت نشده است.</p>}
         {categories.map((c) => (
-          <li key={c.id}>
-            {editingId === c.id ? (
-              <>
-                <input value={editName} onChange={(e) => setEditName(e.target.value)} />
-                <button onClick={() => saveEdit(c.id)}>ذخیره</button>
-                <button onClick={() => setEditingId(null)}>لغو</button>
-              </>
-            ) : (
-              <>
-                {c.name} ({c.kind})
-                <button onClick={() => { setEditingId(c.id); setEditName(c.name); }}>ویرایش</button>
-                <button onClick={() => remove(c.id)}>حذف</button>
-              </>
-            )}
-          </li>
+          <div key={c.id} className="card cat-row">
+            <span className="cat-dot" style={{ background: c.color }} />
+            <span>{c.name}</span>
+            <div>
+              <button type="button" className="icon-btn" onClick={() => openEdit(c)} />
+              <button type="button" className="icon-btn danger" onClick={() => remove(c.id)} />
+            </div>
+          </div>
         ))}
-      </ul>
+      </div>
+
+      {modalOpen && (
+        <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
+          <div className="sheet sheet-small" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-handle" aria-hidden="true" />
+            <div className="sheet-head">
+              <h2>{editing ? 'ویرایش دسته‌بندی' : 'دسته‌بندی جدید'}</h2>
+              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="بستن" />
+            </div>
+            <form onSubmit={save} noValidate>
+              <div className="field">
+                <label>نوع</label>
+                <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as any })}>
+                  <option value="task">دسته‌بندی کارها</option>
+                  <option value="project">دسته‌بندی پروژه‌ها</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>نام دسته‌بندی *</label>
+                <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={80} />
+              </div>
+              <div className="field">
+                <label>رنگ</label>
+                <select value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })}>
+                  {COLORS.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+                <span className="cat-dot" style={{ background: form.color, display: 'inline-block', marginLeft: 8 }} />
+              </div>
+              <div className="sheet-actions">
+                <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? '...' : 'ذخیره دسته‌بندی'}</button>
+                <button type="button" className="btn btn-ghost" onClick={() => setModalOpen(false)}>انصراف</button>
+              </div>
+              {editing && (
+                <button type="button" className="btn btn-danger-text" onClick={async () => { await remove(editing.id); setModalOpen(false); }}>حذف دسته‌بندی</button>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
