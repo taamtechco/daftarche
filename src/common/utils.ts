@@ -53,6 +53,10 @@ export function parseTags(raw: any, errors: Record<string, string>) {
   return tags;
 }
 
+export function isValidIsoDateTime(value: any) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value));
+}
+
 export function isValidIsoDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [y, m, d] = value.split('-').map(Number);
