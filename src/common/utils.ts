@@ -53,6 +53,14 @@ export function parseTags(raw: any, errors: Record<string, string>) {
   return tags;
 }
 
+export function isValidIsoDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  if (y < 1900 || y > 2200) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
 export function textField(raw: any, name: string, label: string, opts: { max: number; multiline?: boolean; required?: boolean }, errors: Record<string, string>) {
   let value = raw;
   if (value === undefined || value === null) value = '';
