@@ -23,7 +23,7 @@ function verifyPassword(password: string, stored: string) {
 }
 function nowIso() { return new Date().toISOString(); }
 function normalizeEmail(v: any) { return typeof v === 'string' ? v.trim().toLowerCase() : ''; }
-function isValidEmail(e: string) { return typeof e === 'string' && e.length <= 254 && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(e); }
+function isValidEmail(e: string) { return typeof e === 'string' && e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e); }
 
 @Injectable()
 export class AuthService {

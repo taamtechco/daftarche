@@ -27,7 +27,7 @@ export class AuthController {
     try {
       const { token, user } = await this.auth.login(body?.email, body?.password);
       this.setCookie(req, res, token);
-      return res.json({ user });
+      return res.status(200).json({ user });
     } catch {
       return res.status(401).json({ error: 'ایمیل یا رمز عبور درست نیست.' });
     }
@@ -38,7 +38,7 @@ export class AuthController {
     const token = this.cookieToken(req);
     await this.auth.logout(token);
     this.clearCookie(req, res);
-    return res.json({ ok: true });
+    return res.status(200).json({ ok: true });
   }
 
   @Get('me')

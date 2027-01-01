@@ -1,14 +1,42 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
+import { setLegacyApp } from './legacy.js';
 import { openDatabase } from '../db.js';
 import { makeApp } from '../server.js';
 
 async function bootstrap() {
   const db: any = await openDatabase();
   const legacyApp: any = makeApp(db);
+  setLegacyApp(legacyApp);
+
   const app = await NestFactory.create(AppModule);
-  // Legacy Express app handles the routes not yet migrated to Nest modules.
-  app.use((req: any, res: any, next: any) => legacyApp(req, res, next));
+  app.useGlobalFilters(new ApiExceptionFilter());
+
+  // CSRF protection for cookie-authenticated writes (mirrors the legacy Express app).
+  app.use('/api', (req: any, res: any, next: any) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !req.headers.authorization && req.headers.origin) {
+      let originHost = '';
+      try { originHost = new URL(req.headers.origin).host.toLowerCase(); } catch { originHost = ''; }
+      const allowedHosts = new Set<string>();
+      const addHost = (value: any) => {
+        const host = String(value || '').split(',')[0].trim().toLowerCase();
+        if (host) allowedHosts.add(host);
+      };
+      addHost(req.headers['x-forwarded-host']);
+      addHost(req.headers.host);
+      try { if (process.env.PUBLIC_BASE_URL) addHost(new URL(process.env.PUBLIC_BASE_URL).host); } catch {}
+      for (const item of String(process.env.ALLOWED_ORIGINS || '').split(',')) {
+        try { if (item.trim()) addHost(new URL(item.trim()).host); } catch {}
+      }
+      const browserSameOrigin = String(req.headers['sec-fetch-site'] || '').toLowerCase() === 'same-origin';
+      if (!originHost || (!allowedHosts.has(originHost) && !browserSameOrigin)) {
+        return res.status(403).json({ error: 'درخواست از مبدأ نامعتبر رد شد.' });
+      }
+    }
+    next();
+  });
 
   const dispatch = legacyApp?.locals?.dispatchDueSms;
   if (typeof dispatch === 'function') {
