@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DatePicker from './DatePicker';
 import { formatJalali } from '../lib/jalali';
+import Icon from './Icon';
 
 export default function RemindersScreen({ spaceKey }: { spaceKey: string }) {
   const [reminders, setReminders] = useState<any[]>([]);
@@ -67,24 +68,37 @@ export default function RemindersScreen({ spaceKey }: { spaceKey: string }) {
       </div>
       {error && <p className="form-error">{error}</p>}
       <div className="card-list" aria-live="polite">
-        {reminders.length === 0 && !error && <p className="empty-state">یادآوری ثبت نشده است.</p>}
-        {reminders.map((r) => (
-          <div key={r.id} className={`card reminder-card ${r.done ? 'is-done' : ''}`}>
-            <div className="reminder-top">
-              <button type="button" className={`check ${r.done ? 'checked' : ''}`} onClick={() => toggleDone(r)} />
-              <div>
-                <strong>{r.title}</strong>
-                {r.note && <p className="helper">{r.note}</p>}
-                <span className="due">{r.remind_at ? formatJalali(r.remind_at.slice(0, 10)) + ' ' + r.remind_at.slice(11, 16) : ''}</span>
-                {r.only_me && <span className="tag">فقط خودم</span>}
-              </div>
-              <div>
-                <button type="button" className="icon-btn" onClick={() => openEdit(r)} />
-                <button type="button" className="icon-btn danger" onClick={() => remove(r.id)} />
-              </div>
-            </div>
+        {reminders.length === 0 && !error && (
+          <div className="empty">
+            <div className="empty-icon" aria-hidden="true"><Icon name="alarm" /></div>
+            <h3>یادآوری ثبت نشده است</h3>
+            <p>با دکمه + یادآور جدید اضافه کنید.</p>
           </div>
-        ))}
+        )}
+        {reminders.map((r) => {
+          const overdue = !r.done && r.remind_at && new Date(r.remind_at).getTime() < Date.now();
+          return (
+            <div key={r.id} className={`item-card ${r.done ? 'is-done' : ''} ${overdue ? 'is-overdue' : ''}`}>
+              <button type="button" className={`toggle-dot ${overdue ? 'is-overdue' : ''}`} onClick={() => toggleDone(r)} aria-pressed={r.done ? 'true' : 'false'} aria-label="تغییر وضعیت">
+                <Icon name={r.done ? 'check' : 'alarm'} />
+              </button>
+              <div className="item-main">
+                <button type="button" className="item-title" onClick={() => openEdit(r)}>{r.title}</button>
+                {r.note && <p className="item-desc">{r.note}</p>}
+                <div className="task-meta">
+                  <span className="meta-chip" style={overdue ? { background: 'var(--danger-soft)', color: 'var(--danger)' } : undefined}>
+                    <Icon name="alarm" />{r.remind_at ? formatJalali(r.remind_at.slice(0, 10)) + ' ' + r.remind_at.slice(11, 16) : ''}
+                  </span>
+                  {overdue && <span className="status-badge status-failed">گذشته</span>}
+                  {r.only_me && <span className="status-badge">فقط خودم</span>}
+                </div>
+              </div>
+              <button type="button" className="task-edit-btn" onClick={() => remove(r.id)} aria-label="حذف یادآور">
+                <Icon name="trash" />
+              </button>
+            </div>
+          );
+        })}
       </div>
 
       {modalOpen && (
@@ -93,7 +107,7 @@ export default function RemindersScreen({ spaceKey }: { spaceKey: string }) {
             <div className="sheet-handle" aria-hidden="true" />
             <div className="sheet-head">
               <h2>{editing ? 'ویرایش یادآور' : 'یادآور جدید'}</h2>
-              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="بستن" />
+              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="بستن"><Icon name="x" /></button>
             </div>
             <form onSubmit={save} noValidate>
               <div className="field">
@@ -108,8 +122,9 @@ export default function RemindersScreen({ spaceKey }: { spaceKey: string }) {
               <div className="field">
                 <label>زمان یادآور</label>
                 <button type="button" className="date-trigger" onClick={() => setDatePickerOpen(true)}>
-                  <span className="date-trigger-icon" aria-hidden="true" />
+                  <span className="date-trigger-icon" aria-hidden="true"><Icon name="calendar" /></span>
                   <span>{form.remind_at || 'انتخاب زمان'}</span>
+                  <span className="chev" aria-hidden="true"><Icon name="chevronDown" /></span>
                 </button>
                 {fieldErrors.remind_at && <p className="field-error">{fieldErrors.remind_at}</p>}
               </div>

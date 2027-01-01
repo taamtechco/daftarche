@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Icon from './Icon';
 
 export default function AuthScreen({ onLogin, onRegister }: { onLogin: (email: string, password: string) => Promise<{ status: number; data: any }>; onRegister: (name: string, email: string, password: string) => Promise<{ status: number; data: any }> }) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -50,7 +51,9 @@ export default function AuthScreen({ onLogin, onRegister }: { onLogin: (email: s
               <label>رمز عبور</label>
               <div className="password-wrap">
                 <input value={password} onChange={(e) => setPassword(e.target.value)} type={showPw ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} maxLength={200} placeholder="رمز عبور" />
-                <button type="button" className="pw-toggle" onClick={() => setShowPw((v) => !v)} aria-label="نمایش رمز عبور" />
+                <button type="button" className="pw-toggle" onClick={() => setShowPw((v) => !v)} aria-label="نمایش رمز عبور">
+                  <Icon name={showPw ? 'eyeOff' : 'eye'} />
+                </button>
               </div>
               {mode === 'register' && <p className="helper">رمز عبور باید حداقل ۸ کاراکتر باشد.</p>}
             </div>

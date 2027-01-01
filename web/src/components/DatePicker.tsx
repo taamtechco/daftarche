@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { toJalaali, fromJalaali, jalaliMonthLength, toIsoDate, formatJalali, parseIsoDate, JA_MONTHS } from '../lib/jalali';
 import { fa } from '../lib/jalali';
+import Icon from './Icon';
 
 export default function DatePicker({ value, onChange, withTime, onClose }: { value: string; onChange: (iso: string) => void; withTime?: boolean; onClose: () => void }) {
   const initial = value ? parseIsoDate(value.slice(0, 10)) : new Date();
@@ -42,9 +43,9 @@ export default function DatePicker({ value, onChange, withTime, onClose }: { val
   return (
     <div className="date-picker is-static">
       <div className="cal-head">
-        <button type="button" className="icon-btn" onClick={prevMonth} aria-label="ماه قبل" />
+        <button type="button" className="icon-btn" onClick={prevMonth} aria-label="ماه قبل"><Icon name="chevronRight" /></button>
         <strong aria-live="polite">{JA_MONTHS[jm - 1]} {fa(jy)}</strong>
-        <button type="button" className="icon-btn" onClick={nextMonth} aria-label="ماه بعد" />
+        <button type="button" className="icon-btn" onClick={nextMonth} aria-label="ماه بعد"><Icon name="chevronLeft" /></button>
       </div>
       <div className="cal-weekdays" aria-hidden="true">
         <span>ش</span><span>ی</span><span>د</span><span>س</span><span>چ</span><span>پ</span><span>ج</span>

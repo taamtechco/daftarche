@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
+import Icon from './Icon';
 
 export default function SettingsScreen({ user, spaces, onLogout, onManageTeam, onCreateTeam, reload }: any) {
   const [tokens, setTokens] = useState<any[]>([]);
@@ -40,8 +41,12 @@ export default function SettingsScreen({ user, spaces, onLogout, onManageTeam, o
   return (
     <section className="card-list">
       <div className="card profile-card">
-        <strong>{user.name}</strong>
-        <span>{user.email}</span>
+        <div className="avatar" aria-hidden="true">{(user.name || user.email || '?').trim().charAt(0)}</div>
+        <div className="profile-info">
+          <p className="profile-name">{user.name || user.email}</p>
+          <p className="profile-email">{user.email}</p>
+        </div>
+        <span className="profile-badge">Buffy</span>
       </div>
 
       <section className="settings-section">
@@ -49,7 +54,7 @@ export default function SettingsScreen({ user, spaces, onLogout, onManageTeam, o
           <div><h2>دسته‌بندی‌ها</h2><p>دسته‌بندی کارها و پروژه‌ها</p></div>
         </div>
         <div className="card">
-          {categories.length === 0 && <p className="empty-state">دسته‌بندی‌ای ثبت نشده است.</p>}
+          {categories.length === 0 && <p className="helper">دسته‌بندی‌ای ثبت نشده است.</p>}
           <ul>
             {categories.map((c: any) => (
               <li key={c.id} className="cat-row">
@@ -69,11 +74,15 @@ export default function SettingsScreen({ user, spaces, onLogout, onManageTeam, o
           <button type="button" className="btn btn-soft btn-small" onClick={onCreateTeam}>+ تیم جدید</button>
         </div>
         <div className="card">
-          {teams.length === 0 && <p className="empty-state">تیمی ندارید.</p>}
+          {teams.length === 0 && <p className="helper">تیمی ندارید.</p>}
           <ul>
             {teams.map((t: any) => (
-              <li key={t.key}>
-                {t.name}
+              <li key={t.key} className="team-row">
+                <div className="team-icon" aria-hidden="true"><Icon name="users" /></div>
+                <div className="team-info">
+                  <strong>{t.name}</strong>
+                  <span>{t.role || 'عضو'}</span>
+                </div>
                 <button type="button" className="btn btn-ghost btn-small" onClick={() => onManageTeam(Number(String(t.key).split(':')[1]))}>مدیریت</button>
               </li>
             ))}
@@ -97,14 +106,21 @@ export default function SettingsScreen({ user, spaces, onLogout, onManageTeam, o
           {err && <p className="field-error">{err}</p>}
           {newToken && (
             <div className="new-token">
-              <p>توکن (فقط یک بار نمایش داده می‌شود):</p>
-              <code dir="ltr">{newToken}</code>
+              <p className="new-token-warn">توکن (فقط یک بار نمایش داده می‌شود):</p>
+              <div className="token-value">
+                <code dir="ltr">{newToken}</code>
+                <button type="button" className="btn btn-soft btn-small" onClick={() => navigator.clipboard?.writeText(newToken)}>کپی</button>
+              </div>
             </div>
           )}
           <div className="token-list">
             {tokens.map((t: any) => (
               <div key={t.id} className="token-row">
-                <span>{t.name} — {t.prefix}…</span>
+                <div className="token-info">
+                  <strong>{t.name}</strong>
+                  <span className="token-prefix">{t.prefix}…</span>
+                  <span className="token-meta">{t.created_at ? new Date(t.created_at).toLocaleDateString('fa-IR') : ''}</span>
+                </div>
                 <button type="button" className="btn btn-ghost btn-small" onClick={() => revokeToken(t.id)}>لغو</button>
               </div>
             ))}

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DatePicker from './DatePicker';
+import Icon from './Icon';
 
 const STATUSES = [
   { v: 'planned', l: 'برنامه‌ریزی‌شده' },
@@ -86,26 +87,42 @@ export default function ProjectsScreen({ spaceKey }: { spaceKey: string }) {
       </div>
       {error && <p className="form-error">{error}</p>}
       <div className="card-list" aria-live="polite">
-        {projects.length === 0 && !error && <p className="empty-state">پروژه‌ای ثبت نشده است.</p>}
-        {projects.map((p) => (
-          <div key={p.id} className="card project-card">
-            <div className="project-top">
-              <div>
-                <strong>{p.name}</strong>
-                <span className="status-chip">{statusLabel(p.status)}</span>
-                {p.category_name && <span className="tag">{p.category_name}</span>}
-                {p.due_date && <span className="due">{p.due_date}</span>}
-                {p.task_total > 0 && <span className="tag">{p.task_done}/{p.task_total} کار</span>}
-                {p.tags?.map((tg: string) => <span key={tg} className="chip chip-small">{tg}</span>)}
-                {p.description && <p className="helper">{p.description}</p>}
-              </div>
-              <div>
-                <button type="button" className="icon-btn" onClick={() => openEdit(p)} />
-                <button type="button" className="icon-btn danger" onClick={() => remove(p.id)} />
-              </div>
-            </div>
+        {projects.length === 0 && !error && (
+          <div className="empty">
+            <div className="empty-icon" aria-hidden="true"><Icon name="folder" /></div>
+            <h3>پروژه‌ای ثبت نشده است</h3>
+            <p>با دکمه + پروژه جدید اضافه کنید.</p>
           </div>
-        ))}
+        )}
+        {projects.map((p) => {
+          const doneCount = Number(p.task_done || 0);
+          const total = Number(p.task_total || 0);
+          const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+          return (
+            <div key={p.id} className={`item-card ${p.status === 'done' ? 'is-done' : ''}`}>
+              <div className="item-main">
+                <button type="button" className="item-title" onClick={() => openEdit(p)}>{p.name}</button>
+                {p.description && <p className="item-desc">{p.description}</p>}
+                <div className="task-meta">
+                  <span className={`status-badge status-${p.status}`}>{statusLabel(p.status)}</span>
+                  {p.category_name && <span className="meta-chip"><span className="cat-dot" style={{ background: p.category_color || '#167a63' }} />{p.category_name}</span>}
+                  {p.due_date && <span className="meta-chip">{p.due_date}</span>}
+                  {p.contact_name && <span className="meta-chip">{p.contact_name}</span>}
+                </div>
+                {p.tags?.length ? <div className="tag-row">{p.tags.map((tg: string) => <span key={tg} className="tag">{tg}</span>)}</div> : null}
+                {total > 0 && (
+                  <div className="progress-line">
+                    <div className="progress-track"><div className="progress-fill" style={{ width: `${pct}%` }} /></div>
+                    <span>{doneCount} از {total} کار</span>
+                  </div>
+                )}
+              </div>
+              <button type="button" className="task-edit-btn" onClick={() => openEdit(p)} aria-label="ویرایش پروژه">
+                <Icon name="edit" />
+              </button>
+            </div>
+          );
+        })}
       </div>
 
       {modalOpen && (
@@ -114,7 +131,7 @@ export default function ProjectsScreen({ spaceKey }: { spaceKey: string }) {
             <div className="sheet-handle" aria-hidden="true" />
             <div className="sheet-head">
               <h2>{editing ? 'ویرایش پروژه' : 'پروژه جدید'}</h2>
-              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="بستن" />
+              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="بستن"><Icon name="x" /></button>
             </div>
             <form onSubmit={save} noValidate>
               <div className="field">
@@ -142,8 +159,9 @@ export default function ProjectsScreen({ spaceKey }: { spaceKey: string }) {
               <div className="field">
                 <label>تاریخ پایان</label>
                 <button type="button" className="date-trigger" onClick={() => setDatePickerOpen(true)}>
-                  <span className="date-trigger-icon" aria-hidden="true" />
+                  <span className="date-trigger-icon" aria-hidden="true"><Icon name="calendar" /></span>
                   <span>{form.due_date || 'بدون تاریخ'}</span>
+                  <span className="chev" aria-hidden="true"><Icon name="chevronDown" /></span>
                 </button>
               </div>
               <div className="field">

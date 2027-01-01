@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
+import Icon from './Icon';
 
 const COLORS = ['#167a63','#2563eb','#d97706','#dc2626','#7c3aed','#0891b2','#65a30d','#db2777'];
 
@@ -53,14 +54,20 @@ export default function CategoriesScreen({ spaceKey }: { spaceKey: string }) {
       </div>
       {error && <p className="form-error">{error}</p>}
       <div className="card-list">
-        {categories.length === 0 && !error && <p className="empty-state">دسته‌بندی‌ای ثبت نشده است.</p>}
+        {categories.length === 0 && !error && (
+          <div className="empty">
+            <div className="empty-icon" aria-hidden="true"><Icon name="label" /></div>
+            <h3>دسته‌بندی‌ای ثبت نشده است</h3>
+            <p>با دکمه + دسته‌بندی جدید اضافه کنید.</p>
+          </div>
+        )}
         {categories.map((c) => (
           <div key={c.id} className="card cat-row">
             <span className="cat-dot" style={{ background: c.color }} />
             <span>{c.name}</span>
             <div>
-              <button type="button" className="icon-btn" onClick={() => openEdit(c)} />
-              <button type="button" className="icon-btn danger" onClick={() => remove(c.id)} />
+              <button type="button" className="icon-btn" onClick={() => openEdit(c)} aria-label="ویرایش"><Icon name="edit" /></button>
+              <button type="button" className="icon-btn danger" onClick={() => remove(c.id)} aria-label="حذف"><Icon name="trash" /></button>
             </div>
           </div>
         ))}
@@ -72,7 +79,7 @@ export default function CategoriesScreen({ spaceKey }: { spaceKey: string }) {
             <div className="sheet-handle" aria-hidden="true" />
             <div className="sheet-head">
               <h2>{editing ? 'ویرایش دسته‌بندی' : 'دسته‌بندی جدید'}</h2>
-              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="بستن" />
+              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="بستن"><Icon name="x" /></button>
             </div>
             <form onSubmit={save} noValidate>
               <div className="field">

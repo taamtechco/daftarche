@@ -10,6 +10,7 @@ import CategoriesScreen from './CategoriesScreen';
 import RemindersScreen from './RemindersScreen';
 import SmsScreen from './SmsScreen';
 import SettingsScreen from './SettingsScreen';
+import Icon from './Icon';
 
 type Space = { key: string; type: string; id?: number; name: string; role?: string };
 
@@ -90,13 +91,13 @@ export default function MainApp({ user, onLogout }: { user: { id: number; name: 
         </header>
 
         <button type="button" className="space-bar" data-type={spaceType} onClick={() => setSpaceModalOpen(true)}>
-          <span className="space-bar-icon" aria-hidden="true" />
+          <span className="space-bar-icon" aria-hidden="true"><Icon name={spaceType === 'personal' ? 'user' : 'users'} /></span>
           <span className="space-bar-text">
             <span className="space-bar-label">فضای فعال</span>
             <strong className="space-bar-name">{spaceName}</strong>
           </span>
           <span className="space-bar-meta">{spaceType === 'personal' ? 'فقط خودتان' : 'تیم'}</span>
-          <span className="space-bar-chevron" aria-hidden="true" />
+          <span className="space-bar-chevron" aria-hidden="true"><Icon name="chevronDown" /></span>
         </button>
       </div>
 
@@ -112,7 +113,7 @@ export default function MainApp({ user, onLogout }: { user: { id: number; name: 
       <nav className="bottom-nav" aria-label="بخش‌های برنامه">
         {TABS.map((t, i) => (
           <button key={t.key} type="button" className={i === tab ? 'nav-btn is-active' : 'nav-btn'} onClick={() => setTab(i)} aria-current={i === tab ? 'page' : undefined}>
-            <span aria-hidden="true" />
+            <span aria-hidden="true"><Icon name={t.icon} /></span>
             <span>{t.label}</span>
           </button>
         ))}
@@ -125,17 +126,18 @@ export default function MainApp({ user, onLogout }: { user: { id: number; name: 
             <div className="sheet-handle" aria-hidden="true" />
             <div className="sheet-head">
               <h2>انتخاب فضا</h2>
-              <button type="button" className="icon-btn" onClick={() => setSpaceModalOpen(false)} aria-label="بستن" />
+              <button type="button" className="icon-btn" onClick={() => setSpaceModalOpen(false)} aria-label="بستن"><Icon name="x" /></button>
             </div>
             <p className="sheet-desc">هر فضا مخاطبان و کارهای جداگانه دارد.</p>
             <div className="space-list">
               {spaces.map((s) => (
-                <button key={s.key} type="button" className={`space-item ${s.key === activeSpace ? 'is-active' : ''}`} onClick={() => { setActiveSpace(s.key); setSpaceModalOpen(false); }}>
-                  <span className="space-item-icon" aria-hidden="true" />
-                  <span className="space-item-text">
-                    <strong>{s.name}</strong>
-                    <span>{s.type === 'personal' ? 'فقط خودتان' : s.role || 'عضو'}</span>
+                <button key={s.key} type="button" className={`space-option ${s.key === activeSpace ? 'is-active' : ''}`} data-type={s.type} onClick={() => { setActiveSpace(s.key); setSpaceModalOpen(false); }}>
+                  <span className="space-option-icon" aria-hidden="true"><Icon name={s.type === 'personal' ? 'user' : 'users'} /></span>
+                  <span className="space-option-text">
+                    <strong className="space-option-name">{s.name}</strong>
+                    <span className="space-option-meta">{s.type === 'personal' ? 'فقط خودتان' : s.role || 'عضو'}</span>
                   </span>
+                  {s.key === activeSpace && <span className="space-option-check" aria-hidden="true"><Icon name="check" /></span>}
                 </button>
               ))}
             </div>
@@ -176,7 +178,7 @@ function TeamCreateModal({ onClose, onCreate }: { onClose: () => void; onCreate:
         <div className="sheet-handle" aria-hidden="true" />
         <div className="sheet-head">
           <h2>ساخت تیم جدید</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="بستن" />
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="بستن"><Icon name="x" /></button>
         </div>
         <p className="sheet-desc">اعضای تیم، مخاطبان و کارهای این فضا را می‌بینند.</p>
         <div className="field">
@@ -231,7 +233,7 @@ function TeamManageModal({ teamId, onClose, onChanged }: { teamId: number; onClo
         <div className="sheet-handle" aria-hidden="true" />
         <div className="sheet-head">
           <h2>مدیریت تیم</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="بستن" />
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="بستن"><Icon name="x" /></button>
         </div>
         <div className="team-manage-body">
           {data ? (

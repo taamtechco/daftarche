@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DatePicker from './DatePicker';
+import Icon from './Icon';
 
 const FILTERS = [
   { v: 'all', l: 'همه' },
@@ -89,31 +90,36 @@ export default function SmsScreen({ spaceKey }: { spaceKey: string }) {
       </div>
       {error && <p className="form-error">{error}</p>}
       <div className="card-list" aria-live="polite">
-        {messages.length === 0 && !error && <p className="empty-state">پیامکی ثبت نشده است.</p>}
+        {messages.length === 0 && !error && (
+          <div className="empty">
+            <div className="empty-icon" aria-hidden="true"><Icon name="sms" /></div>
+            <h3>پیامکی ثبت نشده است</h3>
+            <p>با دکمه + پیامک جدید اضافه کنید.</p>
+          </div>
+        )}
         {messages.map((m) => (
-          <div key={m.id} className="card sms-card">
-            <div className="sms-top">
-              <div>
-                <div className="sms-body">{m.body}</div>
-                <div className="sms-meta">
-                  <span className="status-chip">{statusLabel(m.status)}</span>
-                  <span>{m.phone}</span>
-                  {m.scheduled_at && <span>{m.scheduled_at.slice(0, 16)}</span>}
-                  {m.contact_name && <span>👤 {m.contact_name}</span>}
-                </div>
-                {m.error && <p className="field-error">{m.error}</p>}
+          <div key={m.id} className="item-card">
+            <div className="item-main">
+              <div className="task-meta">
+                <span className={`status-badge status-${m.status}`}>{statusLabel(m.status)}</span>
+                {m.kind === 'task_status' && <span className="status-badge status-planned">وضعیت کار</span>}
               </div>
-              <div className="sms-actions">
+              <p className="item-desc">{m.contact_name ? `${m.contact_name} · ` : ''}<span dir="ltr">{m.phone}</span></p>
+              <p className="sms-body">{m.body}</p>
+              {m.task_title && <p className="helper">بابت کار: {m.task_title}</p>}
+              <p className="helper"><Icon name="alarm" /> {m.status === 'sent' && m.sent_at ? `ارسال: ${m.sent_at.slice(0, 16)}` : `زمان ارسال: ${m.scheduled_at ? m.scheduled_at.slice(0, 16) : ''}`}</p>
+              {m.error && <div className="sms-error">خطا: {m.error}</div>}
+              <div className="item-actions">
                 {m.status === 'scheduled' && (
                   <>
-                    <button type="button" className="icon-btn" onClick={() => openEdit(m)} />
-                    <button type="button" className="btn btn-ghost btn-small" onClick={() => cancel(m.id)}>لغو</button>
+                    <button type="button" className="btn btn-soft btn-small" onClick={() => openEdit(m)}><Icon name="edit" /> ویرایش</button>
+                    <button type="button" className="btn btn-danger-outline btn-small" onClick={() => cancel(m.id)}>لغو ارسال</button>
                   </>
                 )}
                 {(m.status === 'failed' || m.status === 'canceled') && (
-                  <button type="button" className="btn btn-soft btn-small" onClick={() => retry(m.id)}>تلاش مجدد</button>
+                  <button type="button" className="btn btn-soft btn-small" onClick={() => retry(m.id)}>ارسال دوباره</button>
                 )}
-                <button type="button" className="icon-btn danger" onClick={() => remove(m.id)} />
+                <button type="button" className="btn btn-danger-outline btn-small" onClick={() => remove(m.id)}>حذف</button>
               </div>
             </div>
           </div>
@@ -126,7 +132,7 @@ export default function SmsScreen({ spaceKey }: { spaceKey: string }) {
             <div className="sheet-handle" aria-hidden="true" />
             <div className="sheet-head">
               <h2>{editing ? 'ویرایش پیامک' : 'پیامک جدید'}</h2>
-              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="بستن" />
+              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="بستن"><Icon name="x" /></button>
             </div>
             <form onSubmit={save} noValidate>
               <div className="field">
@@ -150,8 +156,9 @@ export default function SmsScreen({ spaceKey }: { spaceKey: string }) {
               <div className="field">
                 <label>زمان ارسال</label>
                 <button type="button" className="date-trigger" onClick={() => setDatePickerOpen(true)}>
-                  <span className="date-trigger-icon" aria-hidden="true" />
+                  <span className="date-trigger-icon" aria-hidden="true"><Icon name="calendar" /></span>
                   <span>{form.scheduled_at || 'انتخاب زمان'}</span>
+                  <span className="chev" aria-hidden="true"><Icon name="chevronDown" /></span>
                 </button>
                 {fieldErrors.scheduled_at && <p className="field-error">{fieldErrors.scheduled_at}</p>}
               </div>

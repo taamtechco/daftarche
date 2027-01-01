@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DatePicker from './DatePicker';
+import Icon from './Icon';
 
 const STATUSES = [
   { v: 'todo', l: 'برای انجام' },
@@ -152,30 +153,40 @@ export default function TasksScreen({ spaceKey }: { spaceKey: string }) {
 
       {error && <p className="form-error">{error}</p>}
       <div className="card-list" aria-live="polite">
-        {tasks.length === 0 && !error && <p className="empty-state">کاری ثبت نشده است.</p>}
-        {tasks.map((t) => (
-          <div key={t.id} className={`card task-card ${t.status === 'done' ? 'is-done' : ''}`}>
-            <div className="task-top">
-              <button type="button" className={`check ${t.status === 'done' ? 'checked' : ''}`} onClick={() => toggleDone(t)} aria-label="تغییر وضعیت" />
-              <div className="task-info">
-                <div className="task-title">{t.title}</div>
+        {tasks.length === 0 && !error && (
+          <div className="empty">
+            <div className="empty-icon" aria-hidden="true"><Icon name="tasks" /></div>
+            <h3>کاری ثبت نشده است</h3>
+            <p>با دکمه + کار جدید اضافه کنید.</p>
+          </div>
+        )}
+        {tasks.map((t) => {
+          const isCancelled = t.status === 'cancelled';
+          const isDone = t.status === 'done' || t.completed;
+          const dueClass = '';
+          return (
+            <div key={t.id} className={`task-card ${isDone ? 'is-done' : ''} ${isCancelled ? 'is-cancelled' : ''}`}>
+              <button type="button" className="task-check" onClick={() => toggleDone(t)} aria-pressed={isDone ? 'true' : 'false'} aria-label="تغییر وضعیت" disabled={isCancelled}>
+                <Icon name="check" />
+              </button>
+              <div className="task-main">
+                <button type="button" className="task-title-btn" onClick={() => openEdit(t)}>{t.title}</button>
                 <div className="task-meta">
-                  <span className="status-chip">{statusLabel(t.status)}</span>
-                  {t.due_date && <span className="due">{t.due_date}</span>}
-                  {t.project_name && <span className="tag">{t.project_name}</span>}
-                  {t.category_name && <span className="tag">{t.category_name}</span>}
-                  {t.assignee && <span className="tag">{t.assignee}</span>}
-                  {t.tags?.map((tg: string) => <span key={tg} className="chip chip-small">{tg}</span>)}
-                  {t.contact_name && <span className="tag">👤 {t.contact_name}</span>}
+                  <span className={`status-badge status-${t.status}`}>{statusLabel(t.status)}</span>
+                  {t.due_date && <span className="meta-chip">{t.due_date}</span>}
+                  {t.project_name && <span className="meta-chip">{t.project_name}</span>}
+                  {t.category_name && <span className="meta-chip">{t.category_name}</span>}
+                  {t.assignee && <span className="meta-chip">{t.assignee}</span>}
+                  {t.contact_name && <span className="meta-chip">{t.contact_name}</span>}
+                  {t.tags?.map((tg: string) => <span key={tg} className="tag">{tg}</span>)}
                 </div>
               </div>
-              <div className="task-actions">
-                <button type="button" className="icon-btn" onClick={() => openEdit(t)} aria-label="ویرایش" />
-                <button type="button" className="icon-btn danger" onClick={() => remove(t.id)} aria-label="حذف" />
-              </div>
+              <button type="button" className="task-edit-btn" onClick={() => openEdit(t)} aria-label="ویرایش کار">
+                <Icon name="edit" />
+              </button>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {modalOpen && (
@@ -184,7 +195,7 @@ export default function TasksScreen({ spaceKey }: { spaceKey: string }) {
             <div className="sheet-handle" aria-hidden="true" />
             <div className="sheet-head">
               <h2>{editing ? 'ویرایش کار' : 'کار جدید'}</h2>
-              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="بستن" />
+              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="بستن"><Icon name="x" /></button>
             </div>
             <form onSubmit={save} noValidate>
               <div className="field">
@@ -195,8 +206,9 @@ export default function TasksScreen({ spaceKey }: { spaceKey: string }) {
               <div className="field">
                 <label>تاریخ سررسید</label>
                 <button type="button" className="date-trigger" onClick={() => setDatePickerOpen(true)}>
-                  <span className="date-trigger-icon" aria-hidden="true" />
+                  <span className="date-trigger-icon" aria-hidden="true"><Icon name="calendar" /></span>
                   <span>{form.due_date || 'بدون تاریخ'}</span>
+                  <span className="chev" aria-hidden="true"><Icon name="chevronDown" /></span>
                 </button>
                 {fieldErrors.due_date && <p className="field-error">{fieldErrors.due_date}</p>}
               </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from 'react';
 import { api } from '../lib/api';
+import Icon from './Icon';
 
 export default function NotesScreen({ spaceKey }: { spaceKey: string }) {
   const [notes, setNotes] = useState<any[]>([]);
@@ -67,30 +68,32 @@ export default function NotesScreen({ spaceKey }: { spaceKey: string }) {
       <p className="helper" style={{ margin: '0 0 10px' }}>پس از ثبت سوال در یک یادداشت، در چت Buffy بگویید «تحلیل یادداشت‌ها» تا تحلیل شود و جواب در همان یادداشت ذخیره شود.</p>
       {error && <p className="form-error">{error}</p>}
       <div className="card-list" aria-live="polite">
-        {notes.length === 0 && !error && <p className="empty-state">یادداشتی ثبت نشده است.</p>}
+        {notes.length === 0 && !error && (
+          <div className="empty">
+            <div className="empty-icon" aria-hidden="true"><Icon name="label" /></div>
+            <h3>یادداشتی ثبت نشده است</h3>
+            <p>با دکمه + یادداشت جدید اضافه کنید.</p>
+          </div>
+        )}
         {notes.map((n) => (
           <div key={n.id} className="card note-card">
-            <div className="note-top">
-              <div>
-                {n.title && <strong>{n.title}</strong>}
-                {n.content && <p className="note-content">{n.content}</p>}
-                {n.link && <a href={n.link} target="_blank" rel="noreferrer" className="helper">{n.link}</a>}
-                {n.image && <img src={n.image} alt="" style={{ maxWidth: '100%', marginTop: 8, borderRadius: 8 }} />}
-                {n.ai_qa?.length > 0 && (
-                  <div className="ai-history">
-                    {n.ai_qa.map((qa: any, i: number) => (
-                      <div key={i} className="ai-qa">
-                        <div className="ai-q">❓ {qa.q}</div>
-                        {qa.a && <div className="ai-a">✅ {qa.a}</div>}
-                      </div>
-                    ))}
+            {n.title && <h3 className="note-title">{n.title}</h3>}
+            {n.content && <p className="note-content">{n.content}</p>}
+            {n.link && <a className="note-link" href={n.link} target="_blank" rel="noreferrer">{n.link}</a>}
+            {n.image && <img className="note-image" src={n.image} alt="" />}
+            {n.ai_qa?.length > 0 && (
+              <div className="note-qa">
+                {n.ai_qa.map((qa: any, i: number) => (
+                  <div key={i} className="qa-item">
+                    <div className="qa-q">❓ {qa.q}{qa.pending ? ' (در انتظار تحلیل)' : ''}</div>
+                    {qa.a && <div className="qa-a">✅ {qa.a}</div>}
                   </div>
-                )}
+                ))}
               </div>
-              <div>
-                <button type="button" className="icon-btn" onClick={() => openEdit(n)} />
-                <button type="button" className="icon-btn danger" onClick={() => remove(n.id)} />
-              </div>
+            )}
+            <div className="card-actions">
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => openEdit(n)}>ویرایش</button>
+              <button type="button" className="btn btn-danger-text btn-small" onClick={() => remove(n.id)}>حذف</button>
             </div>
           </div>
         ))}
@@ -102,7 +105,7 @@ export default function NotesScreen({ spaceKey }: { spaceKey: string }) {
             <div className="sheet-handle" aria-hidden="true" />
             <div className="sheet-head">
               <h2>{editing ? 'ویرایش یادداشت' : 'یادداشت جدید'}</h2>
-              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="بستن" />
+              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="بستن"><Icon name="x" /></button>
             </div>
             <form onSubmit={save} noValidate>
               <div className="field">

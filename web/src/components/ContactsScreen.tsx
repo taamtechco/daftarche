@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
+import Icon from './Icon';
 
 type Contact = { id: number; name: string; phone: string; company_role?: string; notes?: string; tags?: string[] };
 
@@ -53,36 +54,49 @@ export default function ContactsScreen({ spaceKey }: { spaceKey: string }) {
       </div>
 
       <div className="search-box">
-        <span className="search-icon" aria-hidden="true" />
+        <span className="search-icon" aria-hidden="true"><Icon name="search" /></span>
         <input value={q} onChange={(e) => setQ(e.target.value)} type="search" placeholder="جست‌وجو در نام، شماره، شرکت یا برچسب" aria-label="جست‌وجوی مخاطبان" />
         {q && <button type="button" className="search-clear" onClick={() => setQ('')}>×</button>}
       </div>
 
       {error && <p className="form-error">{error}</p>}
       <div className="card-list" aria-live="polite">
-        {contacts.length === 0 && !error && <p className="empty-state">هنوز مخاطبی ثبت نشده است.</p>}
+        {contacts.length === 0 && !error && (
+          <div className="empty">
+            <div className="empty-icon" aria-hidden="true"><Icon name="users" /></div>
+            <h3>هنوز مخاطبی ثبت نشده است</h3>
+            <p>با دکمه + مخاطب جدید اضافه کنید.</p>
+          </div>
+        )}
         {contacts.map((c) => (
           <div key={c.id} className="card contact-card">
-            <div className="contact-top">
+            <div className="contact-top" onClick={(e) => { if ((e.target as HTMLElement).closest('button,a')) return; openEdit(c); }}>
+              <div className="avatar" aria-hidden="true">{(c.name || '?').trim().charAt(0)}</div>
               <div className="contact-info">
                 <div className="contact-name-row">
                   <strong className="contact-name">{c.name}</strong>
-                  {c.tags?.map((t) => <span key={t} className="chip chip-small">{t}</span>)}
+                  <button type="button" className="icon-btn contact-edit-btn" onClick={() => openEdit(c)} aria-label="ویرایش">
+                    <Icon name="edit" />
+                  </button>
+                  <button type="button" className="icon-btn danger" onClick={() => remove(c.id)} aria-label="حذف">
+                    <Icon name="trash" />
+                  </button>
                 </div>
                 {c.company_role && <div className="contact-role">{c.company_role}</div>}
                 {c.phone && (
                   <a className="call-btn" href={`tel:${c.phone}`}>
-                    <span className="call-icon" aria-hidden="true" />
+                    <span className="call-icon" aria-hidden="true"><Icon name="phone" /></span>
                     <span className="call-number" dir="ltr">{c.phone}</span>
+                    <span className="call-label">تماس</span>
                   </a>
                 )}
-                {c.notes && <div className="contact-notes">{c.notes}</div>}
-              </div>
-              <div className="contact-actions">
-                <button type="button" className="icon-btn" onClick={() => openEdit(c)} aria-label="ویرایش" />
-                <button type="button" className="icon-btn danger" onClick={() => remove(c.id)} aria-label="حذف" />
+                {!c.phone && <span className="no-phone"><Icon name="phone" /> شماره‌ای ثبت نشده</span>}
               </div>
             </div>
+            {c.tags?.length ? (
+              <div className="tag-row">{c.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>
+            ) : null}
+            {c.notes && <p className="contact-notes">{c.notes}</p>}
           </div>
         ))}
       </div>
@@ -93,7 +107,7 @@ export default function ContactsScreen({ spaceKey }: { spaceKey: string }) {
             <div className="sheet-handle" aria-hidden="true" />
             <div className="sheet-head">
               <h2>{editing ? 'ویرایش مخاطب' : 'مخاطب جدید'}</h2>
-              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="بستن" />
+              <button type="button" className="icon-btn" onClick={() => setModalOpen(false)} aria-label="بستن"><Icon name="x" /></button>
             </div>
             <form onSubmit={save} noValidate>
               <div className="field">
