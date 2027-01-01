@@ -21,36 +21,36 @@ export class SmsController {
   @Get(':id') async get(@Param('id') id: string, @Query('space') space: any, @Req() req: Request, @Res() res: Response) {
     const s = await this.spaces.resolveSpace((req as any).user, space);
     const message = await this.sms.get(s, Number(id));
-    return res.json({ message, sms: this.sms.config() });
+    return res.status(200).json({ message, sms: this.sms.config() });
   }
   @Patch(':id') async update(@Param('id') id: string, @Body() body: any, @Query('space') space: any, @Req() req: Request, @Res() res: Response) {
     const s = await this.spaces.resolveSpace((req as any).user, space);
     const message = await this.sms.update(s, Number(id), body);
-    return res.json({ message, sms: this.sms.config() });
+    return res.status(200).json({ message, sms: this.sms.config() });
   }
   @Post(':id/cancel') async cancel(@Param('id') id: string, @Query('space') space: any, @Req() req: Request, @Res() res: Response) {
     const s = await this.spaces.resolveSpace((req as any).user, space);
     const message = await this.sms.cancel(s, Number(id));
-    return res.json({ message });
+    return res.status(200).json({ message });
   }
   @Post(':id/retry') async retry(@Param('id') id: string, @Body() body: any, @Query('space') space: any, @Req() req: Request, @Res() res: Response) {
     const s = await this.spaces.resolveSpace((req as any).user, space);
     const message = await this.sms.retry(s, Number(id), body || {});
-    return res.json({ message, sms: this.sms.config() });
+    return res.status(200).json({ message, sms: this.sms.config() });
   }
-  @Post(':id/mark-sent') async markSent(@Param('id') id: string, @Body() body: any, @Query('space') space: any, @Req() req: Request, @Res() res: Response) {
+  @Post(':id/sent') async markSent(@Param('id') id: string, @Body() body: any, @Query('space') space: any, @Req() req: Request, @Res() res: Response) {
     const s = await this.spaces.resolveSpace((req as any).user, space);
     const message = await this.sms.markSent(s, Number(id), body || {});
-    return res.json({ message });
+    return res.status(200).json({ message });
   }
-  @Post(':id/mark-failed') async markFailed(@Param('id') id: string, @Body() body: any, @Query('space') space: any, @Req() req: Request, @Res() res: Response) {
+  @Post(':id/failed') async markFailed(@Param('id') id: string, @Body() body: any, @Query('space') space: any, @Req() req: Request, @Res() res: Response) {
     const s = await this.spaces.resolveSpace((req as any).user, space);
     const message = await this.sms.markFailed(s, Number(id), body || {});
-    return res.json({ message });
+    return res.status(200).json({ message });
   }
   @Post('dispatch') async dispatch(@Req() req: Request, @Res() res: Response) {
     const result = await this.sms.dispatch(50);
-    return res.json({ result, sms: this.sms.config() });
+    return res.status(200).json({ result, sms: this.sms.config() });
   }
   @Delete(':id') async remove(@Param('id') id: string, @Query('space') space: any, @Req() req: Request, @Res() res: Response) {
     const s = await this.spaces.resolveSpace((req as any).user, space);

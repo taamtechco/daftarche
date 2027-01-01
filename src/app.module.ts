@@ -9,9 +9,10 @@ import { NotesModule } from './modules/notes/notes.module.js';
 import { RemindersModule } from './modules/reminders/reminders.module.js';
 import { SmsModule } from './modules/sms/sms.module.js';
 import { TokensModule } from './modules/tokens/tokens.module.js';
-import { FallbackModule } from './modules/fallback/fallback.module.js';
+import { HealthModule } from './modules/health/health.module.js';
+import { StaticModule } from './modules/static/static.module.js';
 
 @Module({
-  imports: [AuthModule, SpacesModule, ContactsModule, CategoriesModule, ProjectsModule, TasksModule, NotesModule, RemindersModule, SmsModule, TokensModule, FallbackModule],
+  imports: [AuthModule, SpacesModule, ContactsModule, CategoriesModule, ProjectsModule, TasksModule, NotesModule, RemindersModule, SmsModule, TokensModule, HealthModule, StaticModule],
 })
 export class AppModule {}
