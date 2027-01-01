@@ -1,12 +1,15 @@
 import { CanActivate, ExecutionContext, HttpException, Injectable } from '@nestjs/common';
-import { Request } from 'express';
+import { FastifyRequest } from 'fastify';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import * as crypto from 'node:crypto';
 
 function sha256(v: string) { return crypto.createHash('sha256').update(v).digest('hex'); }
-function cookieToken(req: Request) {
-  const m = /(?:^|;\s*)af_session=([^;]+)/.exec(req.headers.cookie || '');
+function cookieToken(req: any) {
+  const m = /(?:^|;\s*)af_session=([^;]+)/.exec(req.headers?.cookie || '');
   return m ? decodeURIComponent(m[1]) : '';
+}
+function requestPath(req: any): string {
+  return String(req?.url || req?.raw?.url || '').split('?')[0];
 }
 
 @Injectable()
@@ -14,8 +17,8 @@ export class AuthGuard implements CanActivate {
   constructor(private readonly prisma: PrismaService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const req = context.switchToHttp().getRequest<Request>();
-    const isV1 = req.path.startsWith('/api/v1');
+    const req = context.switchToHttp().getRequest<any>();
+    const isV1 = requestPath(req).startsWith('/api/v1');
     if (isV1) {
       const match = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || '').trim());
       if (!match || !match[1].trim()) throw new HttpException({ error: 'توکن API را در هدر Authorization با قالب «Bearer <token>» بفرستید.' }, 401);

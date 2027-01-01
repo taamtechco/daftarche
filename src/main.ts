@@ -1,45 +1,50 @@
 import { NestFactory } from '@nestjs/core';
+import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import fastifyStatic from '@fastify/static';
 import { AppModule } from './app.module.js';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
 import { SmsService } from './modules/sms/sms.service.js';
-import * as express from 'express';
 import * as path from 'node:path';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
   app.useGlobalFilters(new ApiExceptionFilter());
 
-  app.use((req: any, res: any, next: any) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Referrer-Policy', 'same-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
-    next();
+  const fastify = app.getHttpAdapter().getInstance();
+
+  fastify.addHook('onRequest', async (req: any, reply: any) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'same-origin');
+    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
   });
 
-  app.use('/api', (req: any, res: any, next: any) => {
-    res.setHeader('Cache-Control', 'no-store');
-    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !req.headers.authorization && req.headers.origin) {
-      let originHost = '';
-      try { originHost = new URL(req.headers.origin).host.toLowerCase(); } catch { originHost = ''; }
-      const allowedHosts = new Set<string>();
-      const addHost = (value: any) => {
-        const host = String(value || '').split(',')[0].trim().toLowerCase();
-        if (host) allowedHosts.add(host);
-      };
-      addHost(req.headers['x-forwarded-host']);
-      addHost(req.headers.host);
-      try { if (process.env.PUBLIC_BASE_URL) addHost(new URL(process.env.PUBLIC_BASE_URL).host); } catch {}
-      for (const item of String(process.env.ALLOWED_ORIGINS || '').split(',')) {
-        try { if (item.trim()) addHost(new URL(item.trim()).host); } catch {}
-      }
-      const browserSameOrigin = String(req.headers['sec-fetch-site'] || '').toLowerCase() === 'same-origin';
-      if (!originHost || (!allowedHosts.has(originHost) && !browserSameOrigin)) {
-        return res.status(403).json({ error: 'درخواست از مبدأ نامعتبر رد شد.' });
-      }
+  fastify.addHook('onRequest', async (req: any, reply: any) => {
+    const urlPath = String(req.url || '').split('?')[0];
+    if (!urlPath.startsWith('/api')) return;
+    reply.header('Cache-Control', 'no-store');
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return;
+    if (req.headers.authorization) return;
+    if (!req.headers.origin) return;
+    let originHost = '';
+    try { originHost = new URL(req.headers.origin).host.toLowerCase(); } catch { originHost = ''; }
+    const allowedHosts = new Set<string>();
+    const addHost = (value: any) => {
+      const host = String(value || '').split(',')[0].trim().toLowerCase();
+      if (host) allowedHosts.add(host);
+    };
+    addHost(req.headers['x-forwarded-host']);
+    addHost(req.headers.host);
+    try { if (process.env.PUBLIC_BASE_URL) addHost(new URL(process.env.PUBLIC_BASE_URL).host); } catch {}
+    for (const item of String(process.env.ALLOWED_ORIGINS || '').split(',')) {
+      try { if (item.trim()) addHost(new URL(item.trim()).host); } catch {}
     }
-    next();
+    const browserSameOrigin = String(req.headers['sec-fetch-site'] || '').toLowerCase() === 'same-origin';
+    if (!originHost || (!allowedHosts.has(originHost) && !browserSameOrigin)) {
+      reply.code(403).send({ error: 'درخواست از مبدأ نامعتبر رد شد.' });
+      return reply;
+    }
   });
 
   const sms = app.get(SmsService);
@@ -49,13 +54,17 @@ async function bootstrap() {
   dispatch();
 
   const PUBLIC_DIR = path.join(process.cwd(), 'public');
-  app.use(express.static(PUBLIC_DIR, {
-    setHeaders(res, filePath) {
-      if (filePath.endsWith('sw.js')) { res.setHeader('Cache-Control', 'no-cache'); res.setHeader('Service-Worker-Allowed', '/'); }
-      else if (/\.(woff2|png|svg|ico|webmanifest)$/.test(filePath)) { res.setHeader('Cache-Control', 'public, max-age=86400'); }
-      else { res.setHeader('Cache-Control', 'no-cache'); }
+  await app.register(fastifyStatic, {
+    root: PUBLIC_DIR,
+    prefix: '/',
+    index: false,
+    wildcard: false,
+    setHeaders(res: any, filePath: string) {
+      if (filePath.endsWith('sw.js')) { res.header('Cache-Control', 'no-cache'); res.header('Service-Worker-Allowed', '/'); }
+      else if (/\.(woff2|png|svg|ico|webmanifest)$/.test(filePath)) { res.header('Cache-Control', 'public, max-age=86400'); }
+      else { res.header('Cache-Control', 'no-cache'); }
     },
-  }));
+  });
 
   const port = Number(process.env.PORT) || 3000;
   const host = process.env.HOST || '0.0.0.0';
