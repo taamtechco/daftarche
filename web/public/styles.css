@@ -2651,3 +2651,13 @@ p {
 .inline-form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .inline-form input, .inline-form select { padding: 8px; border: 1px solid #ccc; border-radius: 8px; flex: 1; min-width: 120px; }
 .empty-state { color: #666; }
+
+/* Next.js fallback styling for unclassed elements */
+.shell input, .shell select, .shell textarea {
+  padding: 8px; border: 1px solid #ccc; border-radius: 8px; width: 100%; margin: 4px 0; box-sizing: border-box;
+}
+.shell button {
+  padding: 8px 12px; border: 1px solid #ccc; border-radius: 8px; background: #f5f5f5; cursor: pointer;
+}
+.shell button[type="submit"] { background: #167a63; color: #fff; border-color: #167a63; }
+.shell .header button { background: #eee; }
