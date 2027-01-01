@@ -7,211 +7,274 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model User {
+model api_tokens {
   id           Int     @id @default(autoincrement())
+  user_id      Int
   name         String
-  email        String  @unique
-  passwordHash String  @map("password_hash")
-  createdAt    String  @map("created_at")
+  token_hash   String  @unique
+  prefix       String
+  created_at   String
+  last_used_at String?
+  revoked_at   String?
+  users        users   @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
-  @@map("users")
+  @@index([user_id], map: "idx_api_tokens_user")
 }
 
-model Session {
-  tokenHash String @id @map("token_hash")
-  userId    Int    @map("user_id")
-  expiresAt Float  @map("expires_at")
-  createdAt String @map("created_at")
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model categories {
+  id            Int        @id @default(autoincrement())
+  owner_user_id Int?
+  team_id       Int?
+  kind          String
+  name          String
+  color         String     @default("#167a63")
+  created_at    String
+  updated_at    String
+  users         users?     @relation(fields: [owner_user_id], references: [id], onDelete: Cascade)
+  teams         teams?     @relation(fields: [team_id], references: [id], onDelete: Cascade)
+  projects      projects[]
+  tasks         tasks[]
 
-  @@index([userId], map: "idx_sessions_user")
-  @@map("sessions")
+  @@index([owner_user_id], map: "idx_categories_owner")
+  @@index([team_id], map: "idx_categories_team")
 }
 
-model ApiToken {
-  id         Int     @id @default(autoincrement())
-  userId     Int     @map("user_id")
-  name       String
-  tokenHash  String  @unique @map("token_hash")
-  prefix     String
-  createdAt  String  @map("created_at")
-  lastUsedAt String? @map("last_used_at")
-  revokedAt  String? @map("revoked_at")
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model contacts {
+  id                                  Int            @id @default(autoincrement())
+  owner_user_id                       Int?
+  team_id                             Int?
+  name                                String
+  phone                               String         @default("")
+  company_role                        String         @default("")
+  notes                               String         @default("")
+  tags                                String         @default("[]")
+  created_by                          Int
+  created_at                          String
+  updated_at                          String
+  users_contacts_created_byTousers    users          @relation("contacts_created_byTousers", fields: [created_by], references: [id], onDelete: Cascade)
+  users_contacts_owner_user_idTousers users?         @relation("contacts_owner_user_idTousers", fields: [owner_user_id], references: [id], onDelete: Cascade)
+  teams                               teams?         @relation(fields: [team_id], references: [id], onDelete: Cascade)
+  projects                            projects[]
+  sms_messages                        sms_messages[]
+  tasks                               tasks[]
 
-  @@index([userId], map: "idx_api_tokens_user")
-  @@map("api_tokens")
+  @@index([owner_user_id], map: "idx_contacts_owner")
+  @@index([team_id], map: "idx_contacts_team")
 }
 
-model Team {
-  id        Int    @id @default(autoincrement())
-  name      String
-  createdBy Int    @map("created_by")
-  createdAt String @map("created_at")
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model notes {
+  id                               Int    @id @default(autoincrement())
+  owner_user_id                    Int?
+  team_id                          Int?
+  title                            String @default("")
+  content                          String @default("")
+  link                             String @default("")
+  image                            String @default("")
+  ai_qa                            String @default("[]")
+  created_by                       Int
+  created_at                       String
+  updated_at                       String
+  users_notes_created_byTousers    users  @relation("notes_created_byTousers", fields: [created_by], references: [id], onDelete: Cascade)
+  users_notes_owner_user_idTousers users? @relation("notes_owner_user_idTousers", fields: [owner_user_id], references: [id], onDelete: Cascade)
+  teams                            teams? @relation(fields: [team_id], references: [id], onDelete: Cascade)
 
-  @@map("teams")
+  @@index([owner_user_id], map: "idx_notes_owner")
+  @@index([team_id], map: "idx_notes_team")
 }
 
-model TeamMember {
-  teamId   Int    @map("team_id")
-  userId   Int    @map("user_id")
-  role     String @default("member")
-  joinedAt String @map("joined_at")
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model projects {
+  id                                  Int         @id @default(autoincrement())
+  owner_user_id                       Int?
+  team_id                             Int?
+  name                                String
+  description                         String      @default("")
+  status                              String      @default("planned")
+  category_id                         Int?
+  tags                                String      @default("[]")
+  due_date                            String?
+  contact_id                          Int?
+  created_by                          Int
+  created_at                          String
+  updated_at                          String
+  categories                          categories? @relation(fields: [category_id], references: [id])
+  contacts                            contacts?   @relation(fields: [contact_id], references: [id])
+  users_projects_created_byTousers    users       @relation("projects_created_byTousers", fields: [created_by], references: [id], onDelete: Cascade)
+  users_projects_owner_user_idTousers users?      @relation("projects_owner_user_idTousers", fields: [owner_user_id], references: [id], onDelete: Cascade)
+  teams                               teams?      @relation(fields: [team_id], references: [id], onDelete: Cascade)
+  tasks                               tasks[]
 
-  @@id([teamId, userId])
-  @@index([userId], map: "idx_team_members_user")
-  @@map("team_members")
+  @@index([owner_user_id], map: "idx_projects_owner")
+  @@index([team_id], map: "idx_projects_team")
 }
 
-model TeamInvite {
-  id         Int     @id @default(autoincrement())
-  teamId     Int     @map("team_id")
-  email      String
-  token      String  @unique
-  invitedBy  Int     @map("invited_by")
-  createdAt  String  @map("created_at")
-  expiresAt  Float   @map("expires_at")
-  acceptedAt String? @map("accepted_at")
-  acceptedBy Int?    @map("accepted_by")
-  revokedAt  String? @map("revoked_at")
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model reminders {
+  id                                   Int    @id @default(autoincrement())
+  owner_user_id                        Int?
+  team_id                              Int?
+  title                                String
+  note                                 String @default("")
+  remind_at                            String
+  only_me                              Int    @default(0)
+  done                                 Int    @default(0)
+  created_by                           Int
+  created_at                           String
+  updated_at                           String
+  users_reminders_created_byTousers    users  @relation("reminders_created_byTousers", fields: [created_by], references: [id], onDelete: Cascade)
+  users_reminders_owner_user_idTousers users? @relation("reminders_owner_user_idTousers", fields: [owner_user_id], references: [id], onDelete: Cascade)
+  teams                                teams? @relation(fields: [team_id], references: [id], onDelete: Cascade)
 
-  @@index([teamId], map: "idx_team_invites_team")
+  @@index([owner_user_id], map: "idx_reminders_owner")
+  @@index([team_id], map: "idx_reminders_team")
+}
+
+model sessions {
+  token_hash String @id
+  user_id    Int
+  expires_at Float
+  created_at String
+  users      users  @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id], map: "idx_sessions_user")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model sms_messages {
+  id                                      Int       @id @default(autoincrement())
+  owner_user_id                           Int?
+  team_id                                 Int?
+  contact_id                              Int?
+  task_id                                 Int?
+  kind                                    String    @default("manual")
+  phone                                   String
+  body                                    String
+  scheduled_at                            String
+  status                                  String    @default("scheduled")
+  provider_id                             String    @default("")
+  error                                   String    @default("")
+  sent_at                                 String?
+  created_by                              Int
+  created_at                              String
+  updated_at                              String
+  sender                                  String    @default("panel")
+  contacts                                contacts? @relation(fields: [contact_id], references: [id])
+  users_sms_messages_created_byTousers    users     @relation("sms_messages_created_byTousers", fields: [created_by], references: [id], onDelete: Cascade)
+  users_sms_messages_owner_user_idTousers users?    @relation("sms_messages_owner_user_idTousers", fields: [owner_user_id], references: [id], onDelete: Cascade)
+  tasks                                   tasks?    @relation(fields: [task_id], references: [id])
+  teams                                   teams?    @relation(fields: [team_id], references: [id], onDelete: Cascade)
+
+  @@index([owner_user_id], map: "idx_sms_owner")
+  @@index([team_id], map: "idx_sms_team")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model tasks {
+  id                               Int            @id @default(autoincrement())
+  owner_user_id                    Int?
+  team_id                          Int?
+  title                            String
+  due_date                         String?
+  contact_id                       Int?
+  assignee                         String         @default("")
+  completed                        Int            @default(0)
+  completed_at                     String?
+  status                           String         @default("todo")
+  project_id                       Int?
+  category_id                      Int?
+  tags                             String         @default("[]")
+  notify_on_status_change          Int            @default(0)
+  status_sms_template              String         @default("")
+  created_by                       Int
+  created_at                       String
+  updated_at                       String
+  sms_messages                     sms_messages[]
+  categories                       categories?    @relation(fields: [category_id], references: [id])
+  contacts                         contacts?      @relation(fields: [contact_id], references: [id])
+  users_tasks_created_byTousers    users          @relation("tasks_created_byTousers", fields: [created_by], references: [id], onDelete: Cascade)
+  users_tasks_owner_user_idTousers users?         @relation("tasks_owner_user_idTousers", fields: [owner_user_id], references: [id], onDelete: Cascade)
+  projects                         projects?      @relation(fields: [project_id], references: [id])
+  teams                            teams?         @relation(fields: [team_id], references: [id], onDelete: Cascade)
+
+  @@index([owner_user_id], map: "idx_tasks_owner")
+  @@index([team_id], map: "idx_tasks_team")
+}
+
+model team_invites {
+  id                                    Int     @id @default(autoincrement())
+  team_id                               Int
+  email                                 String
+  token                                 String  @unique
+  invited_by                            Int
+  created_at                            String
+  expires_at                            Float
+  accepted_at                           String?
+  accepted_by                           Int?
+  revoked_at                            String?
+  users_team_invites_accepted_byTousers users?  @relation("team_invites_accepted_byTousers", fields: [accepted_by], references: [id])
+  users_team_invites_invited_byTousers  users   @relation("team_invites_invited_byTousers", fields: [invited_by], references: [id], onDelete: Cascade)
+  teams                                 teams   @relation(fields: [team_id], references: [id], onDelete: Cascade)
+
   @@index([email], map: "idx_team_invites_email")
-  @@map("team_invites")
+  @@index([team_id], map: "idx_team_invites_team")
 }
 
-model Contact {
-  id          Int     @id @default(autoincrement())
-  ownerUserId Int?    @map("owner_user_id")
-  teamId      Int?    @map("team_id")
-  name        String
-  phone       String  @default("")
-  companyRole String  @default("") @map("company_role")
-  notes       String  @default("")
-  tags        String  @default("[]")
-  createdBy   Int     @map("created_by")
-  createdAt   String  @map("created_at")
-  updatedAt   String  @map("updated_at")
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model team_members {
+  team_id   Int
+  user_id   Int
+  role      String @default("member")
+  joined_at String
+  teams     teams  @relation(fields: [team_id], references: [id], onDelete: Cascade)
+  users     users  @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
-  @@index([ownerUserId], map: "idx_contacts_owner")
-  @@index([teamId], map: "idx_contacts_team")
-  @@map("contacts")
+  @@id([team_id, user_id])
+  @@index([user_id], map: "idx_team_members_user")
 }
 
-model Task {
-  id                   Int     @id @default(autoincrement())
-  ownerUserId          Int?    @map("owner_user_id")
-  teamId               Int?    @map("team_id")
-  title                String
-  dueDate              String? @map("due_date")
-  contactId            Int?    @map("contact_id")
-  assignee             String  @default("")
-  completed            Int     @default(0)
-  completedAt          String? @map("completed_at")
-  status               String  @default("todo")
-  projectId            Int?    @map("project_id")
-  categoryId           Int?    @map("category_id")
-  tags                 String  @default("[]")
-  notifyOnStatusChange Int     @default(0) @map("notify_on_status_change")
-  statusSmsTemplate    String  @default("") @map("status_sms_template")
-  createdBy            Int     @map("created_by")
-  createdAt            String  @map("created_at")
-  updatedAt            String  @map("updated_at")
-
-  @@index([ownerUserId], map: "idx_tasks_owner")
-  @@index([teamId], map: "idx_tasks_team")
-  @@map("tasks")
+model teams {
+  id           Int            @id @default(autoincrement())
+  name         String
+  created_by   Int
+  created_at   String
+  categories   categories[]
+  contacts     contacts[]
+  notes        notes[]
+  projects     projects[]
+  reminders    reminders[]
+  sms_messages sms_messages[]
+  tasks        tasks[]
+  team_invites team_invites[]
+  team_members team_members[]
+  users        users          @relation(fields: [created_by], references: [id], onDelete: Cascade)
 }
 
-model Category {
-  id          Int    @id @default(autoincrement())
-  ownerUserId Int?   @map("owner_user_id")
-  teamId      Int?   @map("team_id")
-  kind        String
-  name        String
-  color       String @default("#167a63")
-  createdAt   String @map("created_at")
-  updatedAt   String @map("updated_at")
-
-  @@index([ownerUserId], map: "idx_categories_owner")
-  @@index([teamId], map: "idx_categories_team")
-  @@map("categories")
-}
-
-model Project {
-  id          Int     @id @default(autoincrement())
-  ownerUserId Int?    @map("owner_user_id")
-  teamId      Int?    @map("team_id")
-  name        String
-  description String  @default("")
-  status      String  @default("planned")
-  categoryId  Int?    @map("category_id")
-  tags        String  @default("[]")
-  dueDate     String? @map("due_date")
-  contactId   Int?    @map("contact_id")
-  createdBy   Int     @map("created_by")
-  createdAt   String  @map("created_at")
-  updatedAt   String  @map("updated_at")
-
-  @@index([ownerUserId], map: "idx_projects_owner")
-  @@index([teamId], map: "idx_projects_team")
-  @@map("projects")
-}
-
-model Reminder {
-  id          Int    @id @default(autoincrement())
-  ownerUserId Int?   @map("owner_user_id")
-  teamId      Int?   @map("team_id")
-  title       String
-  note        String @default("")
-  remindAt    String @map("remind_at")
-  onlyMe      Int    @default(0) @map("only_me")
-  done        Int    @default(0)
-  createdBy   Int    @map("created_by")
-  createdAt   String @map("created_at")
-  updatedAt   String @map("updated_at")
-
-  @@index([ownerUserId], map: "idx_reminders_owner")
-  @@index([teamId], map: "idx_reminders_team")
-  @@map("reminders")
-}
-
-model SmsMessage {
-  id          Int     @id @default(autoincrement())
-  ownerUserId Int?    @map("owner_user_id")
-  teamId      Int?    @map("team_id")
-  contactId   Int?    @map("contact_id")
-  taskId      Int?    @map("task_id")
-  kind        String  @default("manual")
-  sender      String  @default("panel")
-  phone       String
-  body        String
-  scheduledAt String  @map("scheduled_at")
-  status      String  @default("scheduled")
-  providerId  String  @default("") @map("provider_id")
-  error       String  @default("")
-  sentAt      String? @map("sent_at")
-  createdBy   Int     @map("created_by")
-  createdAt   String  @map("created_at")
-  updatedAt   String  @map("updated_at")
-
-  @@index([ownerUserId], map: "idx_sms_owner")
-  @@index([teamId], map: "idx_sms_team")
-  @@map("sms_messages")
-}
-
-model Note {
-  id          Int    @id @default(autoincrement())
-  ownerUserId Int?   @map("owner_user_id")
-  teamId      Int?   @map("team_id")
-  title       String @default("")
-  content     String @default("")
-  link        String @default("")
-  image       String @default("")
-  aiQa        String @default("[]") @map("ai_qa")
-  createdBy   Int    @map("created_by")
-  createdAt   String @map("created_at")
-  updatedAt   String @map("updated_at")
-
-  @@index([ownerUserId], map: "idx_notes_owner")
-  @@index([teamId], map: "idx_notes_team")
-  @@map("notes")
+model users {
+  id                                             Int            @id @default(autoincrement())
+  name                                           String
+  email                                          String         @unique
+  password_hash                                  String
+  created_at                                     String
+  api_tokens                                     api_tokens[]
+  categories                                     categories[]
+  contacts_contacts_created_byTousers            contacts[]     @relation("contacts_created_byTousers")
+  contacts_contacts_owner_user_idTousers         contacts[]     @relation("contacts_owner_user_idTousers")
+  notes_notes_created_byTousers                  notes[]        @relation("notes_created_byTousers")
+  notes_notes_owner_user_idTousers               notes[]        @relation("notes_owner_user_idTousers")
+  projects_projects_created_byTousers            projects[]     @relation("projects_created_byTousers")
+  projects_projects_owner_user_idTousers         projects[]     @relation("projects_owner_user_idTousers")
+  reminders_reminders_created_byTousers          reminders[]    @relation("reminders_created_byTousers")
+  reminders_reminders_owner_user_idTousers       reminders[]    @relation("reminders_owner_user_idTousers")
+  sessions                                       sessions[]
+  sms_messages_sms_messages_created_byTousers    sms_messages[] @relation("sms_messages_created_byTousers")
+  sms_messages_sms_messages_owner_user_idTousers sms_messages[] @relation("sms_messages_owner_user_idTousers")
+  tasks_tasks_created_byTousers                  tasks[]        @relation("tasks_created_byTousers")
+  tasks_tasks_owner_user_idTousers               tasks[]        @relation("tasks_owner_user_idTousers")
+  team_invites_team_invites_accepted_byTousers   team_invites[] @relation("team_invites_accepted_byTousers")
+  team_invites_team_invites_invited_byTousers    team_invites[] @relation("team_invites_invited_byTousers")
+  team_members                                   team_members[]
+  teams                                          teams[]
 }

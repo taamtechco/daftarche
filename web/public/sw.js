@@ -1,6 +1,6 @@
 /* دفترچه service worker: app shell only. Private API data is never cached. */
 
-const CACHE_NAME = 'daftarche-shell-v1';
+const CACHE_NAME = 'daftarche-shell-v2';
 const APP_SHELL = [
   '/',
   '/index.html',
