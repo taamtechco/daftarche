@@ -7,11 +7,15 @@ WORKDIR /app
 
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
+COPY src ./src
 RUN npm ci && npm run build && npm cache clean --force
 
-COPY src ./src
-COPY db.js server.js ./
 COPY public ./public
+COPY web ./web
+RUN cd web && npm ci && npm run build
+
+# Serve the Next.js static export from the Nest static directory.
+RUN rm -rf public/* && cp -r web/out/* public/
 
 USER node
 EXPOSE 3000

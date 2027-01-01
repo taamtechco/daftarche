@@ -7,8 +7,10 @@ import NotesScreen from './NotesScreen';
 import ProjectsScreen from './ProjectsScreen';
 import CategoriesScreen from './CategoriesScreen';
 import RemindersScreen from './RemindersScreen';
+import SmsScreen from './SmsScreen';
+import TeamsScreen from './TeamsScreen';
 
-const TABS = ['مخاطب‌ها', 'کارها', 'یادداشت‌ها', 'پروژه‌ها', 'دسته‌ها', 'یادآورها'];
+const TABS = ['مخاطب‌ها', 'کارها', 'یادداشت‌ها', 'پروژه‌ها', 'دسته‌ها', 'یادآورها', 'پیامک‌ها', 'تیم‌ها'];
 
 export default function TabbedShell({ onLogout }: { onLogout: () => void }) {
   const [active, setActive] = useState(0);
@@ -19,6 +21,8 @@ export default function TabbedShell({ onLogout }: { onLogout: () => void }) {
     <ProjectsScreen key="projects" />,
     <CategoriesScreen key="categories" />,
     <RemindersScreen key="reminders" />,
+    <SmsScreen key="sms" />,
+    <TeamsScreen key="teams" />,
   ];
   return (
     <main className="shell">
