@@ -5,9 +5,10 @@ import { ContactsModule } from './modules/contacts/contacts.module.js';
 import { CategoriesModule } from './modules/categories/categories.module.js';
 import { ProjectsModule } from './modules/projects/projects.module.js';
 import { TasksModule } from './modules/tasks/tasks.module.js';
+import { NotesModule } from './modules/notes/notes.module.js';
 import { FallbackModule } from './modules/fallback/fallback.module.js';
 
 @Module({
-  imports: [AuthModule, SpacesModule, ContactsModule, CategoriesModule, ProjectsModule, TasksModule, FallbackModule],
+  imports: [AuthModule, SpacesModule, ContactsModule, CategoriesModule, ProjectsModule, TasksModule, NotesModule, FallbackModule],
 })
 export class AppModule {}
