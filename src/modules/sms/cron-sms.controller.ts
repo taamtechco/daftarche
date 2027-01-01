@@ -18,6 +18,6 @@ export class CronSmsController {
     const b = Buffer.from(secret);
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new ApiError(401, 'توکن کرون درست نیست.');
     const result = await this.sms.dispatch(50);
-    return res.json({ ok: true, result, sms: this.sms.config() });
+    return res.status(200).json({ ok: true, result, sms: this.sms.config() });
   }
 }
